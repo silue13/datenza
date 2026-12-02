@@ -1,36 +1,68 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DATENZA
 
-## Getting Started
+Application d'analyse de données en français : import de fichiers (CSV, Excel, Google Sheets, adresse web),
+nettoyage, tableaux croisés, graphiques, carte de Côte d'Ivoire, prévisions, tests statistiques, assistant IA
+et exports (Excel, PowerPoint, Word). Disponible sur le web, en application installable (PWA) et sur Android (Capacitor).
 
-First, run the development server:
+## Démarrer en local
+
+Node.js 22 est recommandé (c'est la version utilisée par les vérifications automatiques).
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+L'application est servie sur http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Variables d'environnement
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+À placer dans `.env.local` (jamais versionné) et dans les réglages du projet Vercel.
 
-## Learn More
+| Variable | Rôle |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Adresse du projet Supabase (comptes, projets enregistrés) |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clé publique Supabase |
+| `SUPABASE_SECRET_KEY` | Clé secrète Supabase, côté serveur uniquement (liens de partage, limites d'appels par adresse IP) |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY` | Fournisseurs de l'assistant IA (au moins une clé) |
+| `IA_QUOTA_JOURNALIER` | Nombre de questions IA par compte et par jour (facultatif) |
+| `NEXT_PUBLIC_SITE_URL` | Adresse publique du site, pour les aperçus de liens partagés (facultatif sur Vercel) |
+| `SOURCES_LOCALES_AUTORISEES` | `1` pour accepter `http://localhost` comme source, **en développement uniquement** |
 
-To learn more about Next.js, take a look at the following resources:
+## Base de données
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Dans Supabase : SQL Editor → New query → coller tout le contenu de `supabase/schema.sql` → Run.
+Le script peut être relancé sans risque : il ne supprime aucune donnée.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Vérifications
 
-## Deploy on Vercel
+Les mêmes contrôles tournent sur GitHub à chaque envoi (`.github/workflows/verifications.yml`) :
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npx tsc --noEmit -p .
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npx eslint . --max-warnings=0
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run build
+```
+
+## Application Android
+
+L'APK est construit par le workflow `Build Android APK` (onglet Actions de GitHub, lancement manuel ou à chaque
+envoi sur `main`). En local :
+
+```bash
+npx cap sync android
+```
+
+```bash
+cd android && ./gradlew assembleDebug
+```

@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { lookup } from "node:dns/promises";
 import { estHoteInterdit, estIpInterdite } from "../../../lib/import/reseau";
+import { adresseIp, verifierLimite } from "../../../lib/securite/limiteAppels";
 
 export const maxDuration = 30;
 
@@ -11,24 +12,8 @@ const TAILLE_MAX_OCTETS = 25 * 1024 * 1024;
 const DELAI_MS = 20_000;
 const REDIRECTIONS_MAX = 5;
 
-// Garde-fou en mémoire (propre à chaque instance serveur), comme pour /api/ai
-const LIMITE = 120;
-const FENETRE_MS = 60 * 60 * 1000;
-const compteurs = new Map<string, { debut: number; n: number }>();
-
-function depasseLimite(ip: string): boolean {
-  const maintenant = Date.now();
-  const c = compteurs.get(ip);
-  if (!c || maintenant - c.debut > FENETRE_MS) {
-    compteurs.set(ip, { debut: maintenant, n: 1 });
-    if (compteurs.size > 5000) {
-      for (const [k, v] of compteurs) if (maintenant - v.debut > FENETRE_MS) compteurs.delete(k);
-    }
-    return false;
-  }
-  c.n++;
-  return c.n > LIMITE;
-}
+// 120 téléchargements / heure / adresse IP, compteur partagé en base (lib/securite/limiteAppels.ts)
+const LIMITE_IP = { route: "source", limite: 120, fenetreMs: 60 * 60 * 1000 };
 
 class ErreurSource extends Error {
   constructor(message: string, readonly statut: number) {
@@ -158,8 +143,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "inconnue";
-  if (depasseLimite(ip)) return reponseErreur("Trop d'actualisations en une heure. Réessayez plus tard.", 429);
+  if (!(await verifierLimite(adresseIp(req), LIMITE_IP)).autorise) return reponseErreur("Trop d'actualisations en une heure. Réessayez plus tard.", 429);
 
   let adresse: unknown;
   try {

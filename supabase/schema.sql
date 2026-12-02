@@ -145,5 +145,48 @@ $$;
 revoke all on function public.consommer_quota_ia(integer) from public, anon;
 grant execute on function public.consommer_quota_ia(integer) to authenticated;
 
--- 5. Prise en compte immédiate des nouvelles colonnes par l'API de Supabase -------------------
+-- 5. Limites d'appels par adresse IP (/api/ai et /api/source) -------------------------------
+-- Compteur commun à toutes les instances du serveur : il ne se remet plus à zéro à chaque démarrage
+-- sur Vercel. L'adresse IP n'est jamais stockée en clair, seulement une empreinte (HMAC) calculée par le serveur.
+-- Aucun accès depuis le navigateur : seule la clé secrète du serveur (rôle service_role) appelle la fonction.
+create table if not exists public.limites_appels (
+  cle text not null check (char_length(cle) between 1 and 200),
+  debut_fenetre timestamptz not null,
+  nb integer not null default 0 check (nb >= 0),
+  primary key (cle, debut_fenetre)
+);
+
+alter table public.limites_appels enable row level security;
+-- Aucune règle : ni les visiteurs ni les comptes connectés ne lisent ou n'écrivent cette table.
+
+-- Compte un appel dans la fenêtre en cours (opération atomique) et dit s'il reste sous la limite.
+-- Les fenêtres terminées depuis plus d'un jour sont effacées au passage (de temps en temps).
+create or replace function public.consommer_limite_appels(p_cle text, p_limite integer, p_fenetre_secondes integer)
+returns table (autorise boolean, utilises integer)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  debut timestamptz := to_timestamp(floor(extract(epoch from now()) / p_fenetre_secondes) * p_fenetre_secondes);
+  n integer;
+begin
+  if p_limite < 1 or p_fenetre_secondes < 1 then
+    raise exception 'Limite ou fenêtre invalide';
+  end if;
+  insert into public.limites_appels as l (cle, debut_fenetre, nb)
+  values (p_cle, debut, 1)
+  on conflict (cle, debut_fenetre) do update set nb = l.nb + 1
+  returning l.nb into n;
+  if random() < 0.01 then
+    delete from public.limites_appels where debut_fenetre < now() - interval '1 day';
+  end if;
+  return query select n <= p_limite, n;
+end;
+$$;
+
+revoke all on function public.consommer_limite_appels(text, integer, integer) from public, anon, authenticated;
+grant execute on function public.consommer_limite_appels(text, integer, integer) to service_role;
+
+-- 6. Prise en compte immédiate des nouvelles colonnes par l'API de Supabase -------------------
 notify pgrst, 'reload schema';

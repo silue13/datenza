@@ -4,6 +4,7 @@ import { verifierQuestionLieeAuxFichier } from "../../../lib/ia/ai-guard";
 import { construireMessagesIA, determinerLangueConversation } from "../../../lib/ia/prompts";
 import { appelerFournisseur, candidatsIA, fournisseursConfigures, IA_CONFIG } from "../../../lib/ia/ai-providers";
 import { verifierAccesIA } from "../../../lib/ia/acces";
+import { adresseIp, verifierLimite } from "../../../lib/securite/limiteAppels";
 
 export const maxDuration = 60; // à ajuster selon ton plan Vercel
 
@@ -21,25 +22,9 @@ interface CorpsRequete {
 
 const erreur = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
-// Première ligne de défense : 60 appels / heure / adresse IP, en mémoire (propre à chaque instance).
+// Première ligne de défense : 60 appels / heure / adresse IP, compteur partagé en base (lib/securite/limiteAppels.ts).
 // La vraie protection est l'accès réservé aux comptes connectés, avec un quota journalier en base (lib/ia/acces.ts).
-const LIMITE = 60;
-const FENETRE_MS = 60 * 60 * 1000;
-const compteurs = new Map<string, { debut: number; n: number }>();
-
-function depasseLimite(ip: string): boolean {
-  const maintenant = Date.now();
-  const c = compteurs.get(ip);
-  if (!c || maintenant - c.debut > FENETRE_MS) {
-    compteurs.set(ip, { debut: maintenant, n: 1 });
-    if (compteurs.size > 5000) {
-      for (const [k, v] of compteurs) if (maintenant - v.debut > FENETRE_MS) compteurs.delete(k);
-    }
-    return false;
-  }
-  c.n++;
-  return c.n > LIMITE;
-}
+const LIMITE_IP = { route: "ai", limite: 60, fenetreMs: 60 * 60 * 1000 };
 
 /** Moteurs réellement configurés sur le serveur (pour le sélecteur de la page Assistant IA). */
 export async function GET() {
@@ -48,8 +33,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "inconnue";
-  if (depasseLimite(ip)) return erreur("Limite horaire atteinte. Réessayez dans une heure.", 429);
+  if (!(await verifierLimite(adresseIp(req), LIMITE_IP)).autorise) return erreur("Limite horaire atteinte. Réessayez dans une heure.", 429);
 
   let body: CorpsRequete;
   try {
