@@ -83,7 +83,7 @@ function ChangerMotDePasse({ titre, apresSucces }: { titre: string; apresSucces?
   return (
     <form onSubmit={valider} className="space-y-3">
       <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-        <Key className="w-4 h-4 text-blue-600" />
+        <Key className="w-4 h-4 text-blue-600 dark:text-blue-400" />
         {titre}
       </h2>
       <label className="block space-y-1">
@@ -164,9 +164,9 @@ export default function ComptePage() {
 
   const entete = (
     <div>
-      <span className="text-xs font-bold uppercase tracking-wider text-blue-600">DATENZA</span>
+      <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">DATENZA</span>
       <h1 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5">Mon compte</h1>
-      <p className="text-slate-500 text-xs mt-1">
+      <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">
         Un compte permet d&apos;enregistrer vos projets en ligne, de les rouvrir sur un autre appareil et de les partager par lien.
       </p>
     </div>
@@ -186,7 +186,7 @@ export default function ComptePage() {
   }
 
   if (chargement) {
-    return <p className="max-w-md mx-auto py-16 text-center text-sm text-slate-500">Chargement de votre session…</p>;
+    return <p className="max-w-md mx-auto py-16 text-center text-sm text-slate-500 dark:text-slate-400">Chargement de votre session…</p>;
   }
 
   if (utilisateur) {
@@ -205,7 +205,7 @@ export default function ComptePage() {
                   <User className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs text-slate-500">Connecté en tant que</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Connecté en tant que</p>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">{utilisateur.email}</p>
                 </div>
               </div>
@@ -244,7 +244,7 @@ export default function ComptePage() {
                 onClick={() => changerMode(m)}
                 aria-pressed={mode === m}
                 className={`py-2 rounded-lg transition cursor-pointer ${
-                  mode === m ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs" : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  mode === m ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs" : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
                 {m === "connexion" ? "Se connecter" : "Créer un compte"}
@@ -294,11 +294,11 @@ export default function ComptePage() {
 
         <div className="text-center">
           {mode === "oubli" ? (
-            <button type="button" onClick={() => changerMode("connexion")} className="text-xs text-blue-600 hover:underline cursor-pointer">
+            <button type="button" onClick={() => changerMode("connexion")} className="text-xs text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
               Retour à la connexion
             </button>
           ) : (
-            <button type="button" onClick={() => changerMode("oubli")} className="text-xs text-blue-600 hover:underline cursor-pointer">
+            <button type="button" onClick={() => changerMode("oubli")} className="text-xs text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
               Mot de passe oublié ?
             </button>
           )}
@@ -306,7 +306,7 @@ export default function ComptePage() {
       </Carte>
 
       <p className="flex items-start gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+        <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
         <span>
           Sans compte, vos fichiers restent dans ce navigateur. Ils ne sont envoyés en ligne que lorsque vous enregistrez un projet, et vous seul y avez accès tant que vous ne le partagez pas.
         </span>

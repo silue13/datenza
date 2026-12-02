@@ -333,7 +333,7 @@ export default function GuideUtilisation() {
                   <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate tracking-tight">
                     DATENZA · Guide d&apos;Arbitrage
                   </h2>
-                  <p className="text-[10px] text-slate-400 truncate">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                     {indexActif + 1}/6 : {moduleActuel.nomMenu}
                   </p>
                 </div>
@@ -341,7 +341,7 @@ export default function GuideUtilisation() {
 
               <button
                 onClick={() => setOuvert(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+                className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
                 title="Fermer"
               >
                 <X className="w-4 h-4" />
@@ -367,7 +367,7 @@ export default function GuideUtilisation() {
                         : "text-slate-600 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-800/70"
                     }`}
                   >
-                    <Icone className={`w-3.5 h-3.5 ${estActif ? "text-blue-600 dark:text-blue-400" : "text-slate-400"}`} />
+                    <Icone className={`w-3.5 h-3.5 ${estActif ? "text-blue-600 dark:text-blue-400" : "text-slate-500 dark:text-slate-400"}`} />
                     <span>{mod.nomMenu}</span>
                   </button>
                 );
@@ -437,7 +437,7 @@ export default function GuideUtilisation() {
                   <ul className="space-y-1.5 text-[10px] sm:text-[11px] text-slate-700 dark:text-slate-300">
                     {moduleActuel.standardsEtRegles.map((regle, i) => (
                       <li key={i} className="flex items-start gap-1.5 leading-snug">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
                         <span>{regle}</span>
                       </li>
                     ))}

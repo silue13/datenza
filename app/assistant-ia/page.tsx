@@ -117,7 +117,7 @@ function TdcIA({ json, entetes, corps }: { json: string; entetes: string[]; corp
         titreLignes={r.lignes.join(" / ")}
         plusieursValeurs={r.nbValeurs > 1}
       />
-      <p className="text-[10px] text-slate-400">Calculé par le moteur DATENZA à partir des données du fichier.</p>
+      <p className="text-[10px] text-slate-500 dark:text-slate-400">Calculé par le moteur DATENZA à partir des données du fichier.</p>
     </div>
   );
 }
@@ -201,7 +201,7 @@ function CalculsIA({ calculs }: { calculs: ResultatRequete[] }) {
                     </tbody>
                   </table>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
                   {r.nbLignesRetenues.toLocaleString("fr-FR")} ligne(s) du fichier prises en compte
                   {r.nbLignesSansGroupe ? ` · dont ${r.nbLignesSansGroupe.toLocaleString("fr-FR")} sans valeur de regroupement, absentes du tableau` : ""}
                   {r.tronque ? ` · ${r.lignes.length} premiers résultats sur ${r.nbGroupes}` : ""}
@@ -558,14 +558,14 @@ Le fichier de référence étalon est : « ${refSource} ».
       {/* En-tête */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-purple-600">
+          <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
             {estBenchmarkActif ? `DATENZA BENCHMARK IA (${sourcesFichiers.length} SOURCES)` : "DATENZA INTELLIGENCE"}
           </span>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 flex items-center gap-2">
             Assistant IA
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
           </h1>
-          <p className="text-slate-500 text-xs">
+          <p className="text-slate-500 dark:text-slate-400 text-xs">
             {estBenchmarkActif ? (
               <span>
                 Benchmark actif sur <strong>{sourcesFichiers.length} fichiers</strong> ({corps.length.toLocaleString("fr-FR")} lignes cumulées). Référence étalon : <strong className="text-purple-700 dark:text-purple-300">{refSource}</strong>
@@ -581,7 +581,7 @@ Le fichier de référence étalon est : « ${refSource} ».
         {messages.length > 0 && (
           <button
             onClick={() => setMessages([])}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-500 hover:text-rose-600 border border-slate-200 dark:border-slate-800 rounded-xl transition self-start sm:self-auto cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-rose-600 border border-slate-200 dark:border-slate-800 rounded-xl transition self-start sm:self-auto cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Effacer la discussion
@@ -592,9 +592,9 @@ Le fichier de référence étalon est : « ${refSource} ».
       {/* Cadre de discussion */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl h-[calc(100dvh-14rem)] min-h-[420px] md:h-[580px] flex flex-col shadow-sm overflow-hidden">
         {/* Barre de contrôle supérieure */}
-        <div className="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs bg-slate-50/50 dark:bg-slate-850">
+        <div className="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs bg-slate-50/50 dark:bg-slate-800/60">
           <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-            <Cpu className="w-3.5 h-3.5 text-purple-600" />
+            <Cpu className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
             <label htmlFor="moteur-ia" className="font-medium">Moteur :</label>
             <select
               id="moteur-ia"
@@ -614,7 +614,7 @@ Le fichier de référence étalon est : « ${refSource} ».
 
           {estBenchmarkActif && (
             <div className="flex items-center gap-2">
-              <Scale className="w-3.5 h-3.5 text-indigo-600" />
+              <Scale className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <label htmlFor="ref-source-ia" className="font-medium text-slate-600 dark:text-slate-400">Référence pivot :</label>
               <select
                 id="ref-source-ia"
@@ -629,7 +629,7 @@ Le fichier de référence étalon est : « ${refSource} ».
             </div>
           )}
 
-          <span className="text-[11px] text-slate-400 hidden md:inline">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden md:inline">
             {estBenchmarkActif ? "Analyse multi-sources synchronisée" : "Support Tableaux Croisés Dynamiques (TDC)"}
           </span>
         </div>
@@ -660,8 +660,8 @@ Le fichier de référence étalon est : « ${refSource} ».
               )}
 
               {/* Note de réassurance et sécurité */}
-              <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                 <span>Garde-fou actif : données sensibles masquées et réponses limitées aux analyses statistiques globales.</span>
               </div>
             </div>
@@ -681,7 +681,7 @@ Le fichier de référence étalon est : « ${refSource} ».
                     <ReponseIA texte={m.text} entetes={entetes} corps={corps} />
                     {m.calculs && m.calculs.length > 0 && <CalculsIA calculs={m.calculs} />}
                     {m.via && (
-                      <p className="mt-2 pt-2 border-t border-slate-200/50 dark:border-slate-700/50 text-[10px] text-slate-400">
+                      <p className="mt-2 pt-2 border-t border-slate-200/50 dark:border-slate-700/50 text-[10px] text-slate-500 dark:text-slate-400">
                         Réponse générée par {dispo.find((f) => f.id === m.via)?.nom ?? m.via}
                       </p>
                     )}
@@ -723,8 +723,8 @@ Le fichier de référence étalon est : « ${refSource} ».
 
         {/* Puces de questions suggérées */}
         {suggestions.length > 0 && (
-          <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 flex items-center gap-2 overflow-x-auto text-xs">
-            <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+          <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/60 flex items-center gap-2 overflow-x-auto text-xs">
+            <Sparkles className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
             {suggestions.map((sug, idx) => (
               <button
                 key={idx}
@@ -754,6 +754,7 @@ Le fichier de référence étalon est : « ${refSource} ».
         <div className="p-3 border-t border-slate-100 dark:border-slate-800 flex gap-2 bg-white dark:bg-slate-900">
           <input
             type="text"
+            aria-label="Votre question à l'assistant IA"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && !connexionRequise && void envoyerQuestion()}
@@ -776,9 +777,9 @@ Le fichier de référence étalon est : « ${refSource} ».
         </div>
 
         {/* Bandeau de protection et de confidentialité */}
-        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-850 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
+        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
             <span>
               <strong>Confidentialité garantie :</strong> Vos fichiers sont traités dans votre navigateur et ne sont enregistrés en ligne que si vous sauvegardez un projet dans votre compte. Les champs sensibles sont automatiquement masqués et l&apos;extraction de données brutes est restreinte.
             </span>

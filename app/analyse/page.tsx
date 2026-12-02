@@ -64,7 +64,7 @@ const CarteGeographique = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-96 w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 animate-pulse flex items-center justify-center text-xs text-slate-400">
+      <div className="h-96 w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 animate-pulse flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
         Chargement de la carte géographique...
       </div>
     ),
@@ -915,7 +915,7 @@ Ne mets ni introduction ni conclusion.`;
     return (
       <div className="max-w-4xl mx-auto py-16 text-center space-y-4">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Analyse des données</h1>
-        <p className="text-slate-500 text-sm">
+        <p className="text-slate-500 dark:text-slate-400 text-sm">
           Aucun fichier actif n&apos;est chargé. Veuillez importer des fichiers sur l&apos;accueil ou effectuer une consolidation.
         </p>
         <Link
@@ -934,7 +934,7 @@ Ne mets ni introduction ni conclusion.`;
       <div className="print-only mb-6 pb-3 border-b-2 border-slate-900">
         <div className="flex justify-between items-end">
           <div>
-            <span className="text-[10px] font-bold tracking-widest uppercase text-blue-700">
+            <span className="text-[10px] font-bold tracking-widest uppercase text-blue-700 dark:text-blue-400">
               DATENZA ANALYTICS PLATFORM · RAPPORT D&apos;AUDIT
             </span>
             <h1 className="text-xl font-black text-slate-900 mt-0.5">
@@ -944,7 +944,7 @@ Ne mets ni introduction ni conclusion.`;
               Jeu de données : <strong>{nettoyerNomAffichage(nomFichier) || "Données importées"}</strong> ({corps.length.toLocaleString("fr-FR")} lignes)
             </p>
           </div>
-          <div className="text-right text-[10px] text-slate-500 font-medium">
+          <div className="text-right text-[10px] text-slate-500 dark:text-slate-400 font-medium">
             <p>Document généré le {new Date().toLocaleDateString("fr-FR")}</p>
             <p className="font-bold text-slate-800">Confidentiel Direction</p>
           </div>
@@ -964,7 +964,7 @@ Ne mets ni introduction ni conclusion.`;
             <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight text-white">
               {estBenchmarkActif ? "Tableau de Bord & Benchmark Comparatif" : "Tableau de bord & Rapport d'analyse"}
             </h1>
-            <p className="text-xs md:text-sm text-slate-400 max-w-2xl leading-relaxed">
+            <p className="text-xs md:text-sm text-slate-300 max-w-2xl leading-relaxed">
               {estBenchmarkActif
                 ? "Confrontation directe des indicateurs clés, profils détaillés par fichier et analyse des séries."
                 : "Vue synthétique, indicateurs clés de qualité et analyses détaillées de votre jeu de données."}
@@ -1000,7 +1000,7 @@ Ne mets ni introduction ni conclusion.`;
             {estBenchmarkActif && (
               <div className="flex items-center gap-2 pt-2 text-xs">
                 <span className="font-semibold text-slate-300">Réf étalon (Pivot) :</span>
-                <select
+                <select aria-label="Réf étalon (Pivot)"
                   value={refSource}
                   onChange={(e) => setSourceRefChoisie(e.target.value)}
                   className="bg-slate-800 border border-slate-700 text-blue-300 text-xs font-bold rounded-lg px-2 py-1 focus:ring-1 focus:ring-blue-500"
@@ -1009,7 +1009,7 @@ Ne mets ni introduction ni conclusion.`;
                     <option key={src} value={src}>{nettoyerNomAffichage(src)}</option>
                   ))}
                 </select>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   ({autresSources.length} autre(s) comparé(s))
                 </span>
               </div>
@@ -1061,12 +1061,12 @@ Ne mets ni introduction ni conclusion.`;
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 print:grid-cols-4">
         <div className={`${carteStyle} p-3.5 sm:p-5 flex items-center justify-between`}>
           <div>
-            <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
+            <p className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               {estBenchmarkActif ? "Volumétrie" : "Lignes"}
             </p>
-            <h3 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+            <p className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
               {fmt(corps.length)}
-            </h3>
+            </p>
             <p className="text-[10px] sm:text-[11px] text-blue-600 dark:text-blue-400 mt-0.5 font-medium truncate">
               {estBenchmarkActif ? (
                 <span>Réf : <strong>{fmt(corpsParSource.get(refSource)?.length || 0)}</strong> lig.</span>
@@ -1082,10 +1082,10 @@ Ne mets ni introduction ni conclusion.`;
 
         <div className={`${carteStyle} p-3.5 sm:p-5 flex items-center justify-between`}>
           <div>
-            <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">Variables</p>
-            <h3 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+            <p className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Variables</p>
+            <p className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
               {noms.length}
-            </h3>
+            </p>
             <p className="text-[10px] sm:text-[11px] text-blue-600 dark:text-blue-400 mt-0.5 font-medium truncate">
               {colonnesMesurables.length} mesure{colonnesMesurables.length > 1 ? "s" : ""} · {Math.max(0, noms.length - colonnesMesurables.length)} autre{noms.length - colonnesMesurables.length > 1 ? "s" : ""}
             </p>
@@ -1097,12 +1097,12 @@ Ne mets ni introduction ni conclusion.`;
 
         <div className={`${carteStyle} p-3.5 sm:p-5 flex items-center justify-between`}>
           <div>
-            <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
+            <p className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               {estBenchmarkActif ? "Sources" : "Rapport PPTX"}
             </p>
-            <h3 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+            <p className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
               {estBenchmarkActif ? `${sourcesFichiers.length}` : graphiquesPourPptx.length}
-            </h3>
+            </p>
             <p className="text-[10px] sm:text-[11px] text-blue-600 dark:text-blue-400 mt-0.5 font-medium truncate">
               {estBenchmarkActif ? "Séries sync" : `graphique${graphiquesPourPptx.length > 1 ? "s" : ""} dans le rapport`}
             </p>
@@ -1114,28 +1114,28 @@ Ne mets ni introduction ni conclusion.`;
 
         <div className={`${carteStyle} p-3.5 sm:p-5 flex items-center justify-between`}>
           <div>
-            <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">Complétude</p>
-            <h3 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+            <p className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Complétude</p>
+            <p className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
               {estBenchmarkActif && statsGlobalesMulti
                 ? `${Math.round(
                     statsGlobalesMulti.resumeSources.reduce((a, b) => a + b.completude, 0) /
                       (sourcesFichiers.length || 1)
                   )} %`
                 : `${completudeGlobale} %`}
-            </h3>
+            </p>
             {(() => {
               // Le libellé dit ce qu'il en est vraiment : « Données intègres » s'affichait même avec des cellules vides
               const taux = estBenchmarkActif && statsGlobalesMulti
                 ? Math.round(statsGlobalesMulti.resumeSources.reduce((a, b) => a + b.completude, 0) / (sourcesFichiers.length || 1))
                 : completudeGlobale;
               return (
-                <p className={`text-[10px] sm:text-[11px] mt-0.5 font-medium truncate ${taux >= 100 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+                <p className={`text-[10px] sm:text-[11px] mt-0.5 font-medium truncate ${taux >= 100 ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
                   {taux >= 100 ? "Aucune cellule vide" : `${100 - taux} % de cellules vides`}
                 </p>
               );
             })()}
           </div>
-          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold shrink-0">
+          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold shrink-0">
             <CheckCircle2 className="w-4 h-4 sm:w-6 sm:h-6" />
           </div>
         </div>
@@ -1156,7 +1156,7 @@ Ne mets ni introduction ni conclusion.`;
         aria-label="Navigation rapide de l'analyse"
         className="print:hidden sticky top-0 z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2 shadow-md flex items-center gap-2 overflow-x-auto scrollbar-none"
       >
-        <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase px-2 shrink-0">
+        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase px-2 shrink-0">
           Aller à :
         </span>
 
@@ -1255,7 +1255,7 @@ Ne mets ni introduction ni conclusion.`;
             <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-xs text-blue-950 dark:text-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
               <div>
                 <p className="font-bold text-xs sm:text-sm text-blue-900 dark:text-blue-100 flex items-center gap-1.5">
-                  <Scale className="w-4 h-4 text-blue-600 shrink-0" />
+                  <Scale className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                   Pivot : {nettoyerNomAffichage(refSource)}
                 </p>
                 <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1281,9 +1281,9 @@ Ne mets ni introduction ni conclusion.`;
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5 sm:mb-2">
                         <div className="p-1 sm:p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800">
-                          {c.type === "numerique" && <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600" />}
+                          {c.type === "numerique" && <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600 dark:text-blue-400" />}
                           {c.type === "categorie" && <PieChart className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-600" />}
-                          {c.type === "qualite" && <Scale className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600" />}
+                          {c.type === "qualite" && <Scale className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-700" />}
                         </div>
                         {c.deltaBadge && (
                           <span className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-full ${c.estHausse ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"}`}>
@@ -1365,7 +1365,7 @@ Ne mets ni introduction ni conclusion.`;
                           <div key={src} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-0.5">
                             <div className="flex justify-between items-center font-bold text-slate-800 dark:text-slate-200 pb-0.5 border-b border-slate-200/40">
                               <span className="truncate max-w-[80px] sm:max-w-[120px]">{nettoyerNomAffichage(src)}</span>
-                              <span className={deltaMoy >= 0 ? "text-emerald-600 font-mono text-[10px]" : "text-rose-600 font-mono text-[10px]"}>
+                              <span className={deltaMoy >= 0 ? "text-emerald-700 font-mono text-[10px]" : "text-rose-600 font-mono text-[10px]"}>
                                 {deltaMoy >= 0 ? "+" : ""}{pctMoy}%
                               </span>
                             </div>
@@ -1450,7 +1450,7 @@ Ne mets ni introduction ni conclusion.`;
         detail={estBenchmarkActif ? `${correlationsBenchmark.length} relations` : `${correlationsStandard.length} relations`}
       >
         <div className="space-y-4">
-          <p className="text-[11px] sm:text-xs text-slate-500">
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
             {estBenchmarkActif
               ? `Transformation des liens mathématiques par rapport au pivot « ${nettoyerNomAffichage(refSource)} ».`
               : "Mesure de la force du lien linéaire entre deux variables."}
@@ -1460,10 +1460,10 @@ Ne mets ni introduction ni conclusion.`;
             <div className="no-print print:hidden bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h5 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
+                  <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                   <span>Synthèse transversale</span>
                 </h5>
-                <p className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Leviers moteurs et vigilances opérationnelles.
                 </p>
               </div>
@@ -1476,7 +1476,7 @@ Ne mets ni introduction ni conclusion.`;
               >
                 {chargementCorrIA ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 dark:text-blue-400" />
                     <span>Analyse...</span>
                   </>
                 ) : syntheseCorrIA ? (
@@ -1486,7 +1486,7 @@ Ne mets ni introduction ni conclusion.`;
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                    <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                     <span>Générer</span>
                   </>
                 )}
@@ -1547,7 +1547,7 @@ Ne mets ni introduction ni conclusion.`;
                                     ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40"
                                     : comp.diff < 0
                                     ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40"
-                                    : "bg-slate-100 text-slate-500"
+                                    : "bg-slate-100 text-slate-500 dark:text-slate-400"
                                 }`}
                               >
                                 {comp.diff > 0 ? `+${comp.diff}` : comp.diff}
@@ -1583,13 +1583,13 @@ Ne mets ni introduction ni conclusion.`;
                         <JaugeCorrelation r={c.coefficient} />
 
                         {"pValeur" in c && typeof c.pValeur === "number" && (
-                          <p className={`text-[9px] sm:text-[10px] font-mono pt-1 ${c.significative ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"}`}>
+                          <p className={`text-[9px] sm:text-[10px] font-mono pt-1 ${c.significative ? "text-emerald-700 dark:text-emerald-400" : "text-slate-500 dark:text-slate-400"}`}>
                             {formaterP(c.pValeur)} · {c.significative ? "significative" : "non significative (peut venir du hasard)"}
                           </p>
                         )}
 
                         <div className="text-[10px] sm:text-[11px] flex items-start gap-1 pt-1">
-                          <Lightbulb className="w-3 h-3 text-blue-600 shrink-0 mt-0.5" />
+                          <Lightbulb className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
                           <p className="text-slate-600 dark:text-slate-400 leading-snug line-clamp-3 sm:line-clamp-none">
                             {explTexte}
                           </p>
@@ -1703,11 +1703,11 @@ function RepartitionsVisuelles({
                 className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs"
               >
                 <div className="flex items-baseline justify-between gap-2 mb-2.5">
-                  <h4 className="font-bold text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-snug">
+                  <h2 className="font-bold text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-snug">
                     {nettoyerNomAffichage(m.colonne)}
                     <span className="font-medium text-slate-500 dark:text-slate-400"> par {nettoyerNomAffichage(r.dimension)}</span>
-                  </h4>
-                  <span className="text-[10px] text-slate-400 shrink-0">{m.operation === "somme" ? "total" : "moyenne"}</span>
+                  </h2>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">{m.operation === "somme" ? "total" : "moyenne"}</span>
                 </div>
                 <ul className="space-y-2">
                   {r.lignes.map((l) => (
@@ -1717,7 +1717,7 @@ function RepartitionsVisuelles({
                         <span className="shrink-0 tabular-nums font-semibold text-slate-900 dark:text-white">
                           {nombre(l.total)}
                           {l.part !== null && (
-                            <span className="ml-1.5 font-medium text-slate-400">{nombre(l.part)} %</span>
+                            <span className="ml-1.5 font-medium text-slate-500 dark:text-slate-400">{nombre(l.part)} %</span>
                           )}
                         </span>
                       </div>
@@ -1731,7 +1731,7 @@ function RepartitionsVisuelles({
                   ))}
                 </ul>
                 {r.nbCategories > r.lignes.length && (
-                  <p className="mt-2.5 text-[10px] text-slate-400">
+                  <p className="mt-2.5 text-[10px] text-slate-500 dark:text-slate-400">
                     {r.lignes.length} premiers sur {r.nbCategories}
                   </p>
                 )}
@@ -1756,7 +1756,7 @@ function CarteSyntheseItem({ bloc }: { bloc: { type: string; texte: string }; in
     else titre = "Constat analytique";
   }
 
-  let icone = <TrendingUp className="w-3.5 h-3.5 text-blue-600" />;
+  let icone = <TrendingUp className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />;
   let badgeTexte = "Indicateur";
   let badgeCouleur = "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300";
 
@@ -1765,7 +1765,7 @@ function CarteSyntheseItem({ bloc }: { bloc: { type: string; texte: string }; in
     badgeTexte = "Catégorie";
     badgeCouleur = "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
   } else if (bloc.type === "numerique") {
-    icone = <BarChart3 className="w-3.5 h-3.5 text-blue-600" />;
+    icone = <BarChart3 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />;
     badgeTexte = "Chiffres";
     badgeCouleur = "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300";
   } else if (bloc.type === "intro") {
@@ -1775,16 +1775,16 @@ function CarteSyntheseItem({ bloc }: { bloc: { type: string; texte: string }; in
   } else if (bloc.type === "qualite") {
     // L'alerte n'apparaît que s'il manque réellement des valeurs
     const complet = /^(aucune|no) /i.test(contenu);
-    icone = complet ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />;
+    icone = complet ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" /> : <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />;
     badgeTexte = "Qualité";
     badgeCouleur = complet
       ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
       : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300";
   } else if (bloc.type === "correlation") {
-    icone = <Link2 className="w-3.5 h-3.5 text-blue-600" />;
+    icone = <Link2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />;
     badgeTexte = "Relation";
   } else if (bloc.type === "test") {
-    icone = <FlaskConical className="w-3.5 h-3.5 text-emerald-600" />;
+    icone = <FlaskConical className="w-3.5 h-3.5 text-emerald-700" />;
     badgeTexte = "Test";
     badgeCouleur = "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300";
   }
@@ -1842,10 +1842,10 @@ function Depliant({
           <span className="text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white leading-tight">
             {titre}
           </span>
-          <span className="text-[10px] sm:text-xs text-slate-400 font-medium">{detail}</span>
+          <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">{detail}</span>
         </span>
         <ChevronDown
-          className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-slate-400 transition-transform group-open:rotate-180 print:hidden"
+          className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-slate-500 dark:text-slate-400 transition-transform group-open:rotate-180 print:hidden"
           aria-hidden
         />
       </summary>
@@ -1895,11 +1895,11 @@ function CarteStatistique({
       <>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-slate-400">Moyenne</p>
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Moyenne</p>
             <p className="text-sm sm:text-base font-black tabular-nums text-slate-900 dark:text-white leading-tight">{nombre(n.moyenne)}</p>
           </div>
           <div>
-            <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-slate-400">Médiane</p>
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Médiane</p>
             <p className="text-sm sm:text-base font-black tabular-nums text-slate-900 dark:text-white leading-tight">{nombre(n.mediane)}</p>
           </div>
         </div>
@@ -1921,7 +1921,7 @@ function CarteStatistique({
           </div>
         )}
         {n.atypiques > 0 && (
-          <p className="text-[10px] sm:text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+          <p className="text-[10px] sm:text-[11px] font-semibold text-amber-700 dark:text-amber-400">
             {n.atypiques} valeur{n.atypiques > 1 ? "s" : ""} très éloignée{n.atypiques > 1 ? "s" : ""} des autres
           </p>
         )}
@@ -1936,7 +1936,7 @@ function CarteStatistique({
         </p>
       ) : (
         <>
-          <p className="text-[10px] text-slate-400">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400">
             {nombre(c.nbCategoriesDistinctes)} valeurs différentes
           </p>
           <ul className="space-y-1.5">
@@ -1945,7 +1945,7 @@ function CarteStatistique({
                 <div className="flex justify-between gap-2 text-[10px] sm:text-xs">
                   <span className="truncate text-slate-700 dark:text-slate-300" title={t.valeur}>{t.valeur}</span>
                   <span className="shrink-0 tabular-nums font-semibold text-slate-900 dark:text-white">
-                    {nombre(t.effectif)} <span className="font-medium text-slate-400">{nombre(t.pourcentage)} %</span>
+                    {nombre(t.effectif)} <span className="font-medium text-slate-500 dark:text-slate-400">{nombre(t.pourcentage)} %</span>
                   </span>
                 </div>
                 <div className="mt-0.5 h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -1977,7 +1977,7 @@ function CarteStatistique({
         </div>
         <div className="flex justify-between text-[10px] sm:text-xs tabular-nums">
           <span className="text-emerald-700 dark:text-emerald-400 font-semibold">Oui {nombre(b.vrai)}</span>
-          <span className="text-slate-500">Non {nombre(b.faux)}</span>
+          <span className="text-slate-500 dark:text-slate-400">Non {nombre(b.faux)}</span>
         </div>
       </>
     );
@@ -2005,7 +2005,7 @@ function CarteStatistique({
         <div className="h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
           <div className={`h-full rounded-full ${rempli >= 100 ? "bg-emerald-500" : rempli >= 80 ? "bg-amber-400" : "bg-rose-500"}`} style={{ width: `${rempli}%` }} />
         </div>
-        <p className="text-[9px] sm:text-[10px] text-slate-400 mt-1">
+        <p className="text-[9px] sm:text-[10px] text-slate-500 dark:text-slate-400 mt-1">
           {rempli >= 100 ? "Entièrement remplie" : `${nombre(info.nbVides)} cellule${info.nbVides > 1 ? "s" : ""} vide${info.nbVides > 1 ? "s" : ""} (${nombre(100 - rempli)} %)`}
         </p>
       </div>
@@ -2026,7 +2026,7 @@ function JaugeCorrelation({ r }: { r: number }) {
         />
         <div className="absolute -top-0.5 left-1/2 h-2.5 w-px bg-slate-400" />
       </div>
-      <div className="flex justify-between text-[9px] text-slate-400 mt-1">
+      <div className="flex justify-between text-[9px] text-slate-500 dark:text-slate-400 mt-1">
         <span>−1 inverse</span>
         <span className={`font-semibold ${r >= 0 ? "text-blue-700 dark:text-blue-400" : "text-rose-600 dark:text-rose-400"}`}>
           {force}, {r >= 0 ? "dans le même sens" : "en sens inverse"}

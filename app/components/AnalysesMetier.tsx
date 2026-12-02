@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Bar, Line } from "react-chartjs-2";
 import "./chartSetup";
+import { decrireGraphique } from "../../lib/analyse/descriptionGraphique";
 import { AlertTriangle, Download, TrendingDown, TrendingUp } from "lucide-react";
 import type { Cellule } from "../../lib/analyse/utils";
 import {
@@ -49,7 +50,7 @@ const champ = "text-xs border border-slate-200 dark:border-slate-700 bg-white da
 
 function Selecteur({ libelle, valeur, options, onChange, optionnel }: { libelle: string; valeur: string; options: string[]; onChange: (v: string) => void; optionnel?: boolean }) {
   return (
-    <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-500 min-w-0">
+    <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 min-w-0">
       {libelle}
       <select className={champ} value={valeur} onChange={(e) => onChange(e.target.value)}>
         {optionnel && <option value="">— Aucune —</option>}
@@ -63,7 +64,7 @@ function Selecteur({ libelle, valeur, options, onChange, optionnel }: { libelle:
 
 function Indisponible({ children }: { children: ReactNode }) {
   return (
-    <p className="text-xs text-slate-500 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 flex items-start gap-2">
+    <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 flex items-start gap-2">
       <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
       <span>{children}</span>
     </p>
@@ -98,6 +99,7 @@ function OngletPareto({ entetes, corps, dimensions, mesures, dimDefaut, mesureDe
           <p className="text-sm text-slate-800 dark:text-slate-100">{phrasePareto(r.valeur, dim, mes)}</p>
           <div className="h-64 sm:h-72">
             <Bar
+              aria-label={decrireGraphique(`Pareto : ${mes} par ${dim}`, "Combine", visibles.map((e) => e.nom), [{ nom: mes, valeurs: visibles.map((e) => e.total) }])}
               data={{
                 labels: visibles.map((e) => e.nom),
                 datasets: [
@@ -134,21 +136,21 @@ function OngletPareto({ entetes, corps, dimensions, mesures, dimDefaut, mesureDe
             />
           </div>
           {r.valeur.elements.length > visibles.length && (
-            <p className="text-[11px] text-slate-400">Graphique limité aux 30 premiers ; le tableau ci-dessous compte tous les éléments.</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Graphique limité aux 30 premiers ; le tableau ci-dessous compte tous les éléments.</p>
           )}
           <div className="grid gap-2 sm:grid-cols-3">
             {(["A", "B", "C"] as const).map((c) => (
               <div key={c} className="border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-1">
                 <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Classe {c} <span className="font-normal text-slate-500">· {r.valeur.classes[c].nb} élément(s) · {pct(r.valeur.classes[c].part)} du total</span>
+                  Classe {c} <span className="font-normal text-slate-500 dark:text-slate-400">· {r.valeur.classes[c].nb} élément(s) · {pct(r.valeur.classes[c].part)} du total</span>
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {c === "A" ? "L'essentiel du total : suivre de près (disponibilité, prix, relation)." : c === "B" ? "Contribution intermédiaire : gestion courante." : "Longue traîne : à regrouper, simplifier ou rationaliser."}
                 </p>
               </div>
             ))}
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             <strong>Classe A :</strong> {r.valeur.elements.filter((e) => e.classe === "A").slice(0, 12).map((e) => `${e.nom} (${pct(e.part)})`).join(", ")}
             {r.valeur.classes.A.nb > 12 ? "…" : ""}
           </p>
@@ -164,17 +166,17 @@ function CarteComparaison({ titre, c, granularite }: { titre: string; c: Compara
   if (!c) {
     return (
       <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3">
-        <p className="text-[11px] font-semibold text-slate-500">{titre}</p>
-        <p className="text-xs text-slate-400 mt-1">{granularite === "annee" ? "Sans objet pour des données annuelles." : "Pas de données pour cette période."}</p>
+        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{titre}</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{granularite === "annee" ? "Sans objet pour des données annuelles." : "Pas de données pour cette période."}</p>
       </div>
     );
   }
   const hausse = c.ecart > 0;
   const Icone = hausse ? TrendingUp : TrendingDown;
-  const couleur = c.ecart === 0 ? "text-slate-500" : hausse ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400";
+  const couleur = c.ecart === 0 ? "text-slate-500 dark:text-slate-400" : hausse ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400";
   return (
     <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-1.5">
-      <p className="text-[11px] font-semibold text-slate-500">{titre} ({c.libelle} : {nf(c.valeur)})</p>
+      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{titre} ({c.libelle} : {nf(c.valeur)})</p>
       <p className={`text-lg font-bold flex items-center gap-1.5 ${couleur}`}>
         <Icone className="w-4 h-4" />
         {c.variation !== null ? `${signe(c.variation, 1)} %` : "—"}
@@ -185,7 +187,7 @@ function CarteComparaison({ titre, c, granularite }: { titre: string; c: Compara
           {c.contributions.slice(0, 4).map((k) => (
             <li key={k.nom} className="flex justify-between gap-2">
               <span className="truncate">{k.nom}</span>
-              <span className={`font-mono shrink-0 ${k.ecart > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>{signe(k.ecart)}</span>
+              <span className={`font-mono shrink-0 ${k.ecart > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>{signe(k.ecart)}</span>
             </li>
           ))}
         </ul>
@@ -221,7 +223,7 @@ function OngletEvolution({ entetes, corps, dates, mesures, dimensions, dateDefau
           )}
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/30 rounded-xl p-3">
-              <p className="text-[11px] font-semibold text-slate-500">Dernière période : {p.periode}</p>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Dernière période : {p.periode}</p>
               <p className="text-lg font-bold text-slate-900 dark:text-white">{nf(p.valeur)}</p>
             </div>
             <CarteComparaison titre="Vs période précédente" c={p.precedente} granularite={p.granularite} />
@@ -230,6 +232,7 @@ function OngletEvolution({ entetes, corps, dates, mesures, dimensions, dateDefau
           {p.serie.length >= 3 && (
             <div className="h-48">
               <Line
+                aria-label={decrireGraphique(`Évolution de ${mes}`, "Courbe", p.serie.map((s) => s.libelle), [{ nom: mes, valeurs: p.serie.map((s) => s.valeur) }])}
                 data={{ labels: p.serie.map((s) => s.libelle), datasets: [{ label: mes, data: p.serie.map((s) => s.valeur), borderColor: "#2563eb", backgroundColor: "#2563eb", pointRadius: 2, tension: 0.2 }] }}
                 options={{ locale: "fr-FR", maintainAspectRatio: false, plugins: { ...sansEtiquettes, legend: { display: false } }, scales: { x: { ticks: { font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } } }}
               />
@@ -275,18 +278,18 @@ function OngletRFM({ entetes, corps, clients, dates, mesures, clientDefaut, date
         <Selecteur libelle="Date d'achat" valeur={date} options={dates} onChange={setDate} />
         <Selecteur libelle="Montant" valeur={mes} options={mesures} onChange={setMes} />
       </div>
-      {!clientDefaut && <p className="text-[11px] text-slate-500">Aucune colonne ne s&apos;appelle « client » : vérifiez que « {cli} » identifie bien chaque client.</p>}
+      {!clientDefaut && <p className="text-[11px] text-slate-500 dark:text-slate-400">Aucune colonne ne s&apos;appelle « client » : vérifiez que « {cli} » identifie bien chaque client.</p>}
       {r && !r.ok && <Indisponible>{r.raison}</Indisponible>}
       {r?.ok && (
         <>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             {r.valeur.clients.length} clients notés de 1 à 5 sur la récence, la fréquence et le montant, par rapport au dernier achat du fichier ({r.valeur.dateReference}).
             {r.valeur.frequenceUniforme && " Chaque client n'a qu'une ligne : la fréquence ne les distingue pas (fichier déjà agrégé ?)."}
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="text-left text-[11px] text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                <tr className="text-left text-[11px] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                   <th className="py-1.5 pr-2">Segment</th>
                   <th className="py-1.5 pr-2 text-right">Clients</th>
                   <th className="py-1.5 pr-2 min-w-[9rem]">Part du montant</th>
@@ -299,9 +302,9 @@ function OngletRFM({ entetes, corps, clients, dates, mesures, clientDefaut, date
                   <tr key={s.segment} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
                     <td className="py-2 pr-2 font-semibold text-slate-800 dark:text-slate-100">
                       <span className="whitespace-nowrap">{s.segment}</span>
-                      <span className="md:hidden block font-normal text-[10px] text-slate-500 min-w-[8rem]">{CONSEILS_RFM[s.segment]}</span>
+                      <span className="md:hidden block font-normal text-[10px] text-slate-500 dark:text-slate-400 min-w-[8rem]">{CONSEILS_RFM[s.segment]}</span>
                     </td>
-                    <td className="py-2 pr-2 text-right font-mono whitespace-nowrap">{s.nb} <span className="text-slate-400">({pct(s.partClients)})</span></td>
+                    <td className="py-2 pr-2 text-right font-mono whitespace-nowrap">{s.nb} <span className="text-slate-500 dark:text-slate-400">({pct(s.partClients)})</span></td>
                     <td className="py-2 pr-2">
                       <div className="flex items-center gap-2">
                         <div className="h-2 flex-1 rounded bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -310,7 +313,7 @@ function OngletRFM({ entetes, corps, clients, dates, mesures, clientDefaut, date
                         <span className="font-mono w-12 text-right">{pct(s.partMontant)}</span>
                       </div>
                     </td>
-                    <td className="py-2 pr-2 text-right whitespace-nowrap text-slate-500">il y a {nf(s.recenceMoyenne)} j</td>
+                    <td className="py-2 pr-2 text-right whitespace-nowrap text-slate-500 dark:text-slate-400">il y a {nf(s.recenceMoyenne)} j</td>
                     <td className="py-2 text-slate-600 dark:text-slate-300 hidden md:table-cell">{CONSEILS_RFM[s.segment]}</td>
                   </tr>
                 ))}
@@ -352,7 +355,7 @@ function OngletCohortes({ entetes, corps, clients, dates, clientDefaut, dateDefa
           <div className="overflow-x-auto">
             <table className="text-[11px] border-separate border-spacing-0.5">
               <thead>
-                <tr className="text-slate-500">
+                <tr className="text-slate-500 dark:text-slate-400">
                   <th className="text-left pr-2 font-semibold">1ᵉʳ achat</th>
                   <th className="text-right pr-2 font-semibold">Clients</th>
                   {Array.from({ length: r.valeur.nbMois }, (_, k) => (
@@ -364,7 +367,7 @@ function OngletCohortes({ entetes, corps, clients, dates, clientDefaut, dateDefa
                 {r.valeur.cohortes.map((c) => (
                   <tr key={c.mois}>
                     <td className="pr-2 whitespace-nowrap text-slate-700 dark:text-slate-200">{c.mois}</td>
-                    <td className="pr-2 text-right font-mono text-slate-500">{c.taille}</td>
+                    <td className="pr-2 text-right font-mono text-slate-500 dark:text-slate-400">{c.taille}</td>
                     {c.retention.map((v, k) => (
                       <td
                         key={k}
@@ -379,7 +382,7 @@ function OngletCohortes({ entetes, corps, clients, dates, clientDefaut, dateDefa
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Chaque ligne suit les clients selon le mois de leur premier achat : % encore actifs 1, 2, 3… mois plus tard. Une diagonale qui pâlit vite signale un problème de fidélisation.
           </p>
         </>
@@ -415,7 +418,7 @@ export default function AnalysesMetier({ entetes, corps, statistiques, mesures }
           </button>
         ))}
       </div>
-      <p className="text-[11px] sm:text-xs text-slate-500">{actif.question}</p>
+      <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">{actif.question}</p>
       <div role="tabpanel">
         {onglet === "pareto" && <OngletPareto entetes={entetes} corps={corps} dimensions={det.dimensions} mesures={det.mesures} dimDefaut={det.dimensions[0] ?? null} mesureDefaut={det.mesure} />}
         {onglet === "evolution" && <OngletEvolution entetes={entetes} corps={corps} dates={det.dates} mesures={det.mesures} dimensions={det.dimensions} dateDefaut={det.date} mesureDefaut={det.mesure} dimDefaut={det.explicative} />}

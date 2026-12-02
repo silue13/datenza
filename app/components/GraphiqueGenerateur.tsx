@@ -56,6 +56,7 @@ import type { ConditionFiltre } from "../../lib/analyse/filtres";
 import { useData, type GraphiqueEpingle, type TypeGraphique } from "../context/DataContext";
 import { lireFournisseur } from "../../lib/prefs";
 import { appelerIAEnFlux } from "../../lib/ia/appelIA";
+import { decrireGraphique } from "../../lib/analyse/descriptionGraphique";
 
 type Agregation = AgregationGraphique;
 
@@ -219,6 +220,11 @@ type TypeCartesienOuCirculaire = "bar" | "line" | "pie" | "doughnut";
  * (titre, constats, filtres…). On transmet le même objet plutôt qu'une copie : une copie à chaque rendu
  * relancerait l'animation du graphique à chaque mise à jour de la page.
  */
+/** Ce que montre le graphique, lu par les lecteurs d'écran (le dessin lui-même leur est invisible). */
+function descriptionGraphique(g: GraphiqueEpingle): string {
+  return decrireGraphique(g.titre, g.type, g.labels, g.datasets.map((d) => ({ nom: d.label, valeurs: d.data })));
+}
+
 function donneesGraphique<T extends TypeCartesienOuCirculaire>(g: GraphiqueEpingle): ChartData<T> {
   return g as unknown as ChartData<T>;
 }
@@ -1078,7 +1084,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
             >
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">{k.titre}</p>
               <p className={`text-xl font-bold tabular-nums truncate ${k.perso ? "text-indigo-700 dark:text-indigo-300" : "text-slate-900 dark:text-white"}`}>{k.texte}</p>
-              <p className="text-[10px] text-slate-400">{k.detail}</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">{k.detail}</p>
             </div>
           ))}
         </div>
@@ -1145,7 +1151,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
             <h4 className="text-base font-bold text-slate-900 dark:text-white">
               {estModeComparaison ? "Analyses comparatives suggérées" : "Graphiques recommandés automatiquement"}
             </h4>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Visualisations optimisées avec calcul automatique des tendances, classements et dominances.
             </p>
           </div>
@@ -1205,11 +1211,11 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                       className="relative"
                     >
                       {g.type === "Courbe" || g.type === "Aires" ? (
-                        <Line data={donneesGraphique<"line">(g)} options={creerOptionsChart<"line">(g, nbPoints, (i) => basculerFiltre(g, i))} />
+                        <Line aria-label={descriptionGraphique(g)} data={donneesGraphique<"line">(g)} options={creerOptionsChart<"line">(g, nbPoints, (i) => basculerFiltre(g, i))} />
                       ) : g.type === "Anneau" ? (
-                        <Doughnut data={donneesGraphique<"doughnut">(g)} options={{ ...creerOptionsChart<"doughnut">(g, nbPoints, (i) => basculerFiltre(g, i)), cutout: "62%" }} />
+                        <Doughnut aria-label={descriptionGraphique(g)} data={donneesGraphique<"doughnut">(g)} options={{ ...creerOptionsChart<"doughnut">(g, nbPoints, (i) => basculerFiltre(g, i)), cutout: "62%" }} />
                       ) : (
-                        <Bar data={donneesGraphique<"bar">(g)} options={creerOptionsChart<"bar">(g, nbPoints, (i) => basculerFiltre(g, i))} />
+                        <Bar aria-label={descriptionGraphique(g)} data={donneesGraphique<"bar">(g)} options={creerOptionsChart<"bar">(g, nbPoints, (i) => basculerFiltre(g, i))} />
                       )}
                     </div>
                   </div>
@@ -1229,7 +1235,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
             <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-0.5">
               Créer un graphique personnalisé
             </h4>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Croisez vos dimensions et comparez vos sources d&apos;un clic.
             </p>
           </div>
@@ -1252,7 +1258,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4 bg-slate-50 dark:bg-slate-800/40 p-3 sm:p-4 rounded-xl border border-slate-200/60 dark:border-slate-700/50">
           <div>
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Format d&apos;affichage</label>
-            <select value={typeGraphique} onChange={(e) => changerType(e.target.value as TypeGraphique)} className={selectClasse}>
+            <select aria-label="Format d'affichage" value={typeGraphique} onChange={(e) => changerType(e.target.value as TypeGraphique)} className={selectClasse}>
               <option value="Barres">Barres</option>
               <option value="Courbe">Courbe d’évolution</option>
               <option value="Aires">Aires</option>
@@ -1269,7 +1275,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
               {typeGraphique === "Histogramme" ? "Colonne à répartir" : typeGraphique === "Nuage" ? "Axe X (mesure)" : "Axe X (Catégorie ou Date)"}
             </label>
-            <select value={colonneAxeX} onChange={(e) => setColonneAxeX(e.target.value)} className={selectClasse}>
+            <select aria-label={typeGraphique === "Histogramme" ? "Colonne à répartir" : typeGraphique === "Nuage" ? "Axe X (mesure)" : "Axe X (Catégorie ou Date)"} value={colonneAxeX} onChange={(e) => setColonneAxeX(e.target.value)} className={selectClasse}>
               {(estNuageOuHistogramme(typeGraphique) ? colonnesMesurables : colonnesSansSource).map((nom) => (
                 <option key={nom} value={nom}>{nom}</option>
               ))}
@@ -1280,7 +1286,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
             <>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Axe Y (mesure)</label>
-                <select value={colonneAxeY} onChange={(e) => setColonneAxeY(e.target.value)} className={selectClasse}>
+                <select aria-label="Axe Y (mesure)" value={colonneAxeY} onChange={(e) => setColonneAxeY(e.target.value)} className={selectClasse}>
                   {colonnesMesurables
                     .filter((c) => c !== colonneAxeX)
                     .map((nom) => (
@@ -1290,7 +1296,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Couleur (par catégorie)</label>
-                <select value={colonneLegende} onChange={(e) => setColonneLegende(e.target.value)} className={selectClasse}>
+                <select aria-label="Couleur (par catégorie)" value={colonneLegende} onChange={(e) => setColonneLegende(e.target.value)} className={selectClasse}>
                   <option value="">Aucune</option>
                   {colonnesCategorielles.map((nom) => (
                     <option key={nom} value={nom}>{nom}</option>
@@ -1303,7 +1309,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
           {typeGraphique === "Histogramme" && (
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Nombre de classes</label>
-              <select value={nbClasses} onChange={(e) => setNbClasses(Number(e.target.value))} className={selectClasse}>
+              <select aria-label="Nombre de classes" value={nbClasses} onChange={(e) => setNbClasses(Number(e.target.value))} className={selectClasse}>
                 <option value={0}>Automatique</option>
                 <option value={5}>Environ 5</option>
                 <option value={8}>Environ 8</option>
@@ -1318,7 +1324,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
             <>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{typeGraphique === "Combine" ? "Barres : calcul" : "Opération de calcul"}</label>
-                <select
+                <select aria-label={typeGraphique === "Combine" ? "Barres : calcul" : "Opération de calcul"}
                   value={mesureActive ? `${PREFIXE_MESURE}${mesureActive.id}` : agregation}
                   onChange={(e) => {
                     const v = e.target.value;
@@ -1336,7 +1342,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{typeGraphique === "Combine" ? "Barres : mesure" : "Axe Y (Mesure)"}</label>
-                <select
+                <select aria-label={typeGraphique === "Combine" ? "Barres : mesure" : "Axe Y (Mesure)"}
                   value={colonneAxeY}
                   onChange={(e) => setColonneAxeY(e.target.value)}
                   disabled={!!mesureActive || colonnesSansSource.length === 0 || agregation === "Nombre" || agregation === "Pourcentage"}
@@ -1362,7 +1368,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Courbe : calcul</label>
-                    <select
+                    <select aria-label="Courbe : calcul"
                       value={mesureActive2 ? `${PREFIXE_MESURE}${mesureActive2.id}` : agregation2}
                       onChange={(e) => {
                         const v = e.target.value;
@@ -1379,7 +1385,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Courbe : mesure</label>
-                    <select
+                    <select aria-label="Courbe : mesure"
                       value={colonneY2}
                       onChange={(e) => setColonneY2(e.target.value)}
                       disabled={!!mesureActive2 || agregation2 === "Nombre" || agregation2 === "Pourcentage"}
@@ -1395,7 +1401,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Échelle de la courbe</label>
-                    <select value={echelle} onChange={(e) => setEchelle(e.target.value as EchelleCourbe)} className={selectClasse}>
+                    <select aria-label="Échelle de la courbe" value={echelle} onChange={(e) => setEchelle(e.target.value as EchelleCourbe)} className={selectClasse}>
                       <option value="auto">Automatique</option>
                       <option value="commune">Même axe que les barres</option>
                       <option value="separee">Axe séparé, à droite</option>
@@ -1407,7 +1413,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
               {!estCirculaire(typeGraphique) && typeGraphique !== "Combine" && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Légende (ventiler par)</label>
-                  <select value={colonneLegende} onChange={(e) => setColonneLegende(e.target.value)} className={selectClasse}>
+                  <select aria-label="Légende (ventiler par)" value={colonneLegende} onChange={(e) => setColonneLegende(e.target.value)} className={selectClasse}>
                     <option value="">Aucune</option>
                     {colonnesCategorielles
                       .filter((c) => c !== colonneAxeX)
@@ -1421,7 +1427,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
               {typeGraphique === "Barres" && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Disposition des barres</label>
-                  <select value={horizontal ? "h" : "v"} onChange={(e) => setHorizontal(e.target.value === "h")} className={selectClasse}>
+                  <select aria-label="Disposition des barres" value={horizontal ? "h" : "v"} onChange={(e) => setHorizontal(e.target.value === "h")} className={selectClasse}>
                     <option value="v">Verticales</option>
                     <option value="h">Horizontales</option>
                   </select>
@@ -1431,7 +1437,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
               {(colonneLegende || (estModeComparaison && ventilerParFichier)) && (typeGraphique === "Barres" || typeGraphique === "Aires") && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Séries</label>
-                  <select value={empile ? "e" : "g"} onChange={(e) => setEmpile(e.target.value === "e")} className={selectClasse}>
+                  <select aria-label="Séries" value={empile ? "e" : "g"} onChange={(e) => setEmpile(e.target.value === "e")} className={selectClasse}>
                     <option value="e">Empilées</option>
                     <option value="g">Côte à côte</option>
                   </select>
@@ -1440,7 +1446,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Nombre de valeurs affichées</label>
-                <select value={limite} onChange={(e) => setLimite(Number(e.target.value))} className={selectClasse}>
+                <select aria-label="Nombre de valeurs affichées" value={limite} onChange={(e) => setLimite(Number(e.target.value))} className={selectClasse}>
                   <option value={5}>5 premières</option>
                   <option value={10}>10 premières</option>
                   <option value={20}>20 premières</option>
@@ -1518,7 +1524,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                       </button>
                       <button
                         onClick={() => setSpecs((prev) => prev.filter((x) => x.id !== g.id))}
-                        className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                        className="text-slate-500 dark:text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                         title="Supprimer ce graphique"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1543,15 +1549,15 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                         className="relative"
                       >
                         {(g.type === "Barres" || g.type === "Histogramme" || g.type === "Combine") && (
-                          <Bar data={donneesGraphique<"bar">(g)} options={creerOptionsChart<"bar">(g, nbPoints, (i) => basculerFiltre(g, i))} />
+                          <Bar aria-label={descriptionGraphique(g)} data={donneesGraphique<"bar">(g)} options={creerOptionsChart<"bar">(g, nbPoints, (i) => basculerFiltre(g, i))} />
                         )}
-                        {g.type === "Nuage" && <Scatter data={donneesNuage(g)} options={creerOptionsNuage(g)} />}
+                        {g.type === "Nuage" && <Scatter aria-label={descriptionGraphique(g)} data={donneesNuage(g)} options={creerOptionsNuage(g)} />}
                         {(g.type === "Courbe" || g.type === "Aires") && (
-                          <Line data={donneesGraphique<"line">(g)} options={creerOptionsChart<"line">(g, nbPoints, (i) => basculerFiltre(g, i))} />
+                          <Line aria-label={descriptionGraphique(g)} data={donneesGraphique<"line">(g)} options={creerOptionsChart<"line">(g, nbPoints, (i) => basculerFiltre(g, i))} />
                         )}
-                        {g.type === "Camembert" && <Pie data={donneesGraphique<"pie">(g)} options={creerOptionsChart<"pie">(g, nbPoints, (i) => basculerFiltre(g, i))} />}
+                        {g.type === "Camembert" && <Pie aria-label={descriptionGraphique(g)} data={donneesGraphique<"pie">(g)} options={creerOptionsChart<"pie">(g, nbPoints, (i) => basculerFiltre(g, i))} />}
                         {g.type === "Anneau" && (
-                          <Doughnut data={donneesGraphique<"doughnut">(g)} options={{ ...creerOptionsChart<"doughnut">(g, nbPoints, (i) => basculerFiltre(g, i)), cutout: "62%" }} />
+                          <Doughnut aria-label={descriptionGraphique(g)} data={donneesGraphique<"doughnut">(g)} options={{ ...creerOptionsChart<"doughnut">(g, nbPoints, (i) => basculerFiltre(g, i)), cutout: "62%" }} />
                         )}
                       </div>
                     )}
@@ -1665,7 +1671,7 @@ N'invente aucun chiffre, aucune cause et aucun contexte absents des données ; n
         >
           {chargement ? (
             <>
-              <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
+              <Loader2 className="w-3 h-3 animate-spin text-blue-600 dark:text-blue-400" />
               <span>Analyse en cours...</span>
             </>
           ) : syntheseDecisionnelle ? (
@@ -1675,7 +1681,7 @@ N'invente aucun chiffre, aucune cause et aucun contexte absents des données ; n
             </>
           ) : (
             <>
-              <FileText className="w-3 h-3 text-blue-600" />
+              <FileText className="w-3 h-3 text-blue-600 dark:text-blue-400" />
               <span>Approfondir l&apos;analyse</span>
             </>
           )}
@@ -1685,7 +1691,7 @@ N'invente aucun chiffre, aucune cause et aucun contexte absents des données ; n
       <div className="space-y-1">
         {analyse.lignes.map((l) => (
           <div key={l.titre} className="flex items-start gap-1.5">
-            <span className="font-bold text-blue-600">•</span>
+            <span className="font-bold text-blue-600 dark:text-blue-400">•</span>
             <p className="text-slate-700 dark:text-slate-300">
               <strong>{l.titre} :</strong> {l.texte}
             </p>

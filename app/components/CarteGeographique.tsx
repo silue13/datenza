@@ -559,21 +559,21 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
     return (
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
         <div className="flex items-center gap-2.5 border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center font-bold">
+          <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center font-bold">
             <MapPin className="w-4 h-4" />
           </div>
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Carte géographique
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Module de cartographie territoriale
             </p>
           </div>
         </div>
 
         <div className="py-8 px-4 text-center space-y-2">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400">
             <MapPin className="w-6 h-6 stroke-1" />
           </div>
           <h4 className="text-sm font-bold text-slate-700 dark:text-slate-300">
@@ -601,7 +601,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
                 ? `Cartographie des Stations (${colonnesEnTetesGeographiques.length} pôles)`
                 : `Carte géographique — ${colonneGeo}`}
             </h3>
-            <p className="text-[11px] sm:text-xs text-slate-400">
+            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
               {estFormatMatriciel
                 ? "Données matricielles : chaque colonne correspond à une station géographique"
                 : enZones
@@ -617,11 +617,11 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
             <>
               {periodesDisponibles.length > 0 && (
                 <div className="flex items-center gap-1.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl px-2.5 py-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                  <select
+                  <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <select aria-label="Période affichée"
                     value={periodeChoisie}
                     onChange={(e) => setPeriodeChoisie(e.target.value)}
-                    className="bg-transparent text-xs font-bold text-blue-700 dark:text-blue-300 focus:outline-none cursor-pointer"
+                    className="bg-transparent text-xs font-bold text-blue-700 dark:text-blue-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded cursor-pointer"
                   >
                     <option value="Toutes">Toutes les années (Cumul)</option>
                     {periodesDisponibles.map((p) => (
@@ -633,7 +633,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
                 </div>
               )}
 
-              <select
+              <select aria-label="Calcul affiché sur la carte"
                 value={agregation}
                 onChange={(e) => setAgregation(e.target.value as AgregationCarte)}
                 className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs font-medium"
@@ -644,7 +644,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
             </>
           ) : (
             <>
-              <select
+              <select aria-label="Colonne géographique"
                 value={colonneGeo}
                 onChange={(e) => setChoix(e.target.value)}
                 className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs font-semibold text-slate-700 dark:text-slate-300"
@@ -656,7 +656,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
                 ))}
               </select>
 
-              <select
+              <select aria-label="Calcul affiché sur la carte"
                 value={agregation}
                 onChange={(e) => setAgregation(e.target.value as AgregationCarte)}
                 className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs font-medium"
@@ -671,7 +671,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
               </select>
 
               {agregation !== "Nombre" && (
-                <select
+                <select aria-label="Mesure affichée sur la carte"
                   value={colonneMesure}
                   onChange={(e) => setColonneMesure(e.target.value)}
                   className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs font-medium"
@@ -715,7 +715,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
       {/* Rendu Leaflet Sécurisé (zéro conflit d'instance) */}
       <div className="h-72 sm:h-96 w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 relative z-0">
         {!leafletReady ? (
-          <div className="h-full w-full bg-slate-50 dark:bg-slate-900/50 flex flex-col items-center justify-center gap-2 text-xs text-slate-400 animate-pulse">
+          <div className="h-full w-full bg-slate-50 dark:bg-slate-900/50 flex flex-col items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400 animate-pulse">
             <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
             <span>Chargement de la carte interactive...</span>
           </div>
@@ -786,7 +786,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
                   <leafletReady.Tooltip direction="top" offset={[0, -r - 2]} opacity={0.95}>
                     <div className="text-xs font-bold font-sans text-slate-900 leading-tight">
                       <span>{p.nom}</span>
-                      <span className="block font-black text-blue-600 mt-0.5">
+                      <span className="block font-black text-blue-600 dark:text-blue-400 mt-0.5">
                         {p.totalGlobal.toLocaleString("fr-FR")}
                       </span>
                     </div>
@@ -797,7 +797,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
                       <p className="font-bold text-slate-900 text-sm border-b pb-1">{p.nom}</p>
                       <p className="text-slate-600 pt-1">
                         Valeur :{" "}
-                        <strong className="text-blue-600">
+                        <strong className="text-blue-600 dark:text-blue-400">
                           {p.totalGlobal.toLocaleString("fr-FR")}
                         </strong>
                       </p>
@@ -853,7 +853,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
               </span>
             ))}
           </div>
-          <p className="text-[10px] text-slate-400">Contours : geoBoundaries, d&apos;après Banque mondiale (2016), licence CC BY 4.0 — tracés simplifiés.</p>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400">Contours : geoBoundaries, d&apos;après Banque mondiale (2016), licence CC BY 4.0 — tracés simplifiés.</p>
         </div>
       )}
 

@@ -390,7 +390,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
             <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
               Tableau Croisé Dynamique (TCD)
             </h3>
-            <p className="text-[11px] sm:text-xs text-slate-400">
+            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
               {estComparatifActif
                 ? `Matrice comparative multi-sources (${modalitesColonnes.length} colonnes)`
                 : "Agrégation matricielle et croisement de vos indicateurs"}
@@ -423,7 +423,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
           disabled={!colonneColonne}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition cursor-pointer disabled:opacity-40"
         >
-          <ArrowLeftRight className="w-3.5 h-3.5 text-blue-600" />
+          <ArrowLeftRight className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
           <span>Inverser Lignes ↔ Colonnes</span>
         </button>
 
@@ -433,8 +433,8 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
             onClick={() => setModeVueMobile("tableau")}
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition ${
               modeVueMobile === "tableau"
-                ? "bg-white dark:bg-slate-900 text-blue-600 shadow-xs"
-                : "text-slate-500"
+                ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs"
+                : "text-slate-500 dark:text-slate-400"
             }`}
           >
             <Table className="w-3 h-3" />
@@ -445,8 +445,8 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
             onClick={() => setModeVueMobile("cartes")}
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition ${
               modeVueMobile === "cartes"
-                ? "bg-white dark:bg-slate-900 text-blue-600 shadow-xs"
-                : "text-slate-500"
+                ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs"
+                : "text-slate-500 dark:text-slate-400"
             }`}
           >
             <LayoutGrid className="w-3 h-3" />
@@ -458,8 +458,8 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
       {/* Sélecteurs de dimensions et de métriques */}
       <div className="no-print print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
         <div>
-          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Lignes (Dimension)</span>
-          <select value={colonneLigne} onChange={(e) => setColonneLigne(e.target.value)} className={selectClasse}>
+          <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-1">Lignes (Dimension)</span>
+          <select aria-label="Lignes (Dimension)" value={colonneLigne} onChange={(e) => setColonneLigne(e.target.value)} className={selectClasse}>
             {colonnesSansSource.map((h) => (
               <option key={h} value={h}>
                 {h}
@@ -469,8 +469,8 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
         </div>
 
         <div>
-          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Colonnes (Croisement)</span>
-          <select value={colonneColonne} onChange={(e) => setColonneColonne(e.target.value)} className={selectClasse}>
+          <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-1">Colonnes (Croisement)</span>
+          <select aria-label="Colonnes (Croisement)" value={colonneColonne} onChange={(e) => setColonneColonne(e.target.value)} className={selectClasse}>
             <option value="">(Aucune - Vue synthétique)</option>
             {entetes.map((h) => (
               <option key={h} value={h}>
@@ -481,8 +481,8 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
         </div>
 
         <div>
-          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Mesure calculée</span>
-          <select
+          <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-1">Mesure calculée</span>
+          <select aria-label="Mesure calculée"
             value={colonneMesure}
             onChange={(e) => setColonneMesure(e.target.value)}
             disabled={agregation === "Nombre"}
@@ -497,8 +497,8 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
         </div>
 
         <div>
-          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Opération</span>
-          <select
+          <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-1">Opération</span>
+          <select aria-label="Opération"
             value={agregation}
             onChange={(e) => setAgregation(e.target.value as AgregationTCD)}
             className={selectClasse}
@@ -518,7 +518,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="flex items-center justify-between sm:justify-start gap-1.5">
               <span className="font-semibold text-blue-950 dark:text-blue-200">Base Réf :</span>
-              <select
+              <select aria-label="Base Réf"
                 value={colRef}
                 onChange={(e) => setSourceRefChoisie(e.target.value)}
                 className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 rounded-lg px-2 py-1 font-bold text-blue-700 dark:text-blue-300 text-xs"
@@ -533,7 +533,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
 
             <div className="flex items-center justify-between sm:justify-start gap-1.5">
               <span className="font-semibold text-blue-950 dark:text-blue-200">Cible :</span>
-              <select
+              <select aria-label="Cible"
                 value={colCible}
                 onChange={(e) => setSourceCibleChoisie(e.target.value)}
                 className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 rounded-lg px-2 py-1 font-bold text-blue-600 dark:text-blue-400 text-xs"
@@ -554,7 +554,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
               type="checkbox"
               checked={afficherEcarts}
               onChange={(e) => setAfficherEcarts(e.target.checked)}
-              className="rounded text-blue-600 focus:ring-blue-500"
+              className="rounded text-blue-600 dark:text-blue-400 focus:ring-blue-500"
             />
             Afficher les écarts (Δ)
           </label>
@@ -573,7 +573,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
             return (
               <div
                 key={lig}
-                className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850 space-y-2.5"
+                className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 space-y-2.5"
               >
                 <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-700/60 pb-2">
                   <span className="font-bold text-xs text-slate-900 dark:text-white truncate">
@@ -600,7 +600,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
                             : "bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800"
                         }`}
                       >
-                        <span className="text-[10px] text-slate-400 block truncate">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
                           {col} {estRef && "(Réf)"}
                         </span>
                         <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
@@ -613,14 +613,14 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
 
                 {estComparatifActif && afficherEcarts && (
                   <div className="flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-slate-800 text-[11px]">
-                    <span className="text-slate-500">Écart vs Réf :</span>
+                    <span className="text-slate-500 dark:text-slate-400">Écart vs Réf :</span>
                     <span
                       className={`font-mono font-bold ${
                         ecartLigne > 0
-                          ? "text-emerald-600"
+                          ? "text-emerald-700"
                           : ecartLigne < 0
                           ? "text-rose-600"
-                          : "text-slate-400"
+                          : "text-slate-500 dark:text-slate-400"
                       }`}
                     >
                       {ecartLigne > 0 ? `+${ecartLigne.toLocaleString("fr-FR")}` : ecartLigne.toLocaleString("fr-FR")}{" "}
@@ -703,10 +703,10 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
                         <td
                           className={`px-3 py-2.5 sm:px-3.5 sm:py-3 text-right font-bold whitespace-nowrap ${
                             ecartLigne > 0
-                              ? "text-emerald-600 bg-emerald-50/30 dark:bg-emerald-950/20"
+                              ? "text-emerald-700 bg-emerald-50/30 dark:bg-emerald-950/20"
                               : ecartLigne < 0
                               ? "text-rose-600 bg-rose-50/30 dark:bg-rose-950/20"
-                              : "text-slate-400"
+                              : "text-slate-500 dark:text-slate-400"
                           }`}
                         >
                           {ecartLigne > 0
@@ -716,10 +716,10 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
                         <td
                           className={`px-3 py-2.5 sm:px-3.5 sm:py-3 text-right font-bold whitespace-nowrap ${
                             pctLigne > 0
-                              ? "text-emerald-600 bg-emerald-50/30 dark:bg-emerald-950/20"
+                              ? "text-emerald-700 bg-emerald-50/30 dark:bg-emerald-950/20"
                               : pctLigne < 0
                               ? "text-rose-600 bg-rose-50/30 dark:bg-rose-950/20"
-                              : "text-slate-400"
+                              : "text-slate-500 dark:text-slate-400"
                           }`}
                         >
                           {pctLigne > 0 ? `+${pctLigne} %` : pctLigne < 0 ? `${pctLigne} %` : "—"}
@@ -750,7 +750,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
                   <>
                     <td
                       className={`px-3 py-2.5 sm:px-3.5 sm:py-3 text-right font-black whitespace-nowrap ${
-                        syntheseComparatif.ecartGlobal >= 0 ? "text-emerald-600" : "text-rose-600"
+                        syntheseComparatif.ecartGlobal >= 0 ? "text-emerald-700" : "text-rose-600"
                       }`}
                     >
                       {syntheseComparatif.ecartGlobal >= 0
@@ -759,7 +759,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
                     </td>
                     <td
                       className={`px-3 py-2.5 sm:px-3.5 sm:py-3 text-right font-black whitespace-nowrap ${
-                        syntheseComparatif.pctGlobal >= 0 ? "text-emerald-600" : "text-rose-600"
+                        syntheseComparatif.pctGlobal >= 0 ? "text-emerald-700" : "text-rose-600"
                       }`}
                     >
                       {syntheseComparatif.pctGlobal >= 0
@@ -782,7 +782,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
       {syntheseComparatif && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 p-4 space-y-3 text-xs leading-relaxed">
           <div className="flex items-center gap-2 border-b border-slate-200/60 dark:border-slate-800 pb-2">
-            <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
+            <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <h5 className="font-bold text-slate-800 dark:text-slate-200">
               Diagnostic chiffré du tableau croisé ({modalitesColonnes.length} colonnes) :
             </h5>
@@ -790,10 +790,10 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
             <div className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 space-y-1">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">Écart Global Net</span>
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Écart Global Net</span>
               <p
                 className={`text-sm font-black ${
-                  syntheseComparatif.ecartGlobal >= 0 ? "text-emerald-600" : "text-rose-600"
+                  syntheseComparatif.ecartGlobal >= 0 ? "text-emerald-700" : "text-rose-600"
                 }`}
               >
                 {syntheseComparatif.ecartGlobal >= 0 ? "+" : ""}
@@ -803,7 +803,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
                   {syntheseComparatif.pctGlobal} %)
                 </span>
               </p>
-              <p className="text-[10px] text-slate-500">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
                 {syntheseComparatif.sourceCible} par rapport à {syntheseComparatif.sourceRef}.
               </p>
             </div>
@@ -815,20 +815,20 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
               <p className="text-sm font-black text-slate-800 dark:text-slate-100 truncate">
                 {syntheseComparatif.leaderLignes[0]}
               </p>
-              <p className="text-[10px] text-slate-500">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
                 En tête sur <strong>{syntheseComparatif.leaderLignes[1]}</strong> ligne(s) sur{" "}
                 {syntheseComparatif.totalLignes}.
               </p>
             </div>
 
             <div className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 space-y-1">
-              <span className="text-[10px] font-bold text-emerald-600 uppercase flex items-center gap-1">
+              <span className="text-[10px] font-bold text-emerald-700 uppercase flex items-center gap-1">
                 <ArrowUpRight className="w-3.5 h-3.5" /> Plus forte hausse
               </span>
               <p className="text-sm font-black text-slate-800 dark:text-slate-100 truncate">
                 {syntheseComparatif.maxProgression.nom}
               </p>
-              <p className="text-[10px] text-slate-500">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
                 {syntheseComparatif.maxProgression.ecart > 0 ? (
                   <>
                     Gain net de <strong>+{syntheseComparatif.maxProgression.ecart.toLocaleString("fr-FR")}</strong> (
@@ -847,7 +847,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
               <p className="text-sm font-black text-slate-800 dark:text-slate-100 truncate">
                 {syntheseComparatif.maxRecul.nom}
               </p>
-              <p className="text-[10px] text-slate-500">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
                 {syntheseComparatif.maxRecul.ecart < 0 ? (
                   <>
                     Variation de <strong>{syntheseComparatif.maxRecul.ecart.toLocaleString("fr-FR")}</strong> (

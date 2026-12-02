@@ -117,7 +117,7 @@ export default function BarreOutilsDonnees() {
           </button>
         </div>
 
-        <span className="text-xs font-medium text-slate-500">
+        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
           {corps.length} ligne(s) affichée(s)
         </span>
       </div>
@@ -125,7 +125,7 @@ export default function BarreOutilsDonnees() {
       {/* Badges des filtres appliqués */}
       {filtresActifs.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <span className="text-xs text-slate-400">Filtres actifs :</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">Filtres actifs :</span>
           {filtresActifs.map((f, i) => (
             <span
               key={i}
@@ -147,8 +147,8 @@ export default function BarreOutilsDonnees() {
       {panneauActif === "filtres" && (
         <form onSubmit={handleAjouterFiltre} className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 mb-1">Colonne à filtrer</label>
-            <select
+            <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Colonne à filtrer</label>
+            <select aria-label="Colonne à filtrer"
               value={colonneFiltre}
               onChange={(e) => handleChangementColonneFiltre(e.target.value)}
               className="w-full text-xs p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-medium"
@@ -162,8 +162,8 @@ export default function BarreOutilsDonnees() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 mb-1">Règle</label>
-            <select
+            <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Règle</label>
+            <select aria-label="Règle"
               value={operateurFiltre}
               onChange={(e) => setOperateurFiltre(e.target.value as ConditionFiltre["operateur"])}
               className="w-full text-xs p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-medium"
@@ -185,10 +185,10 @@ export default function BarreOutilsDonnees() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 mb-1">Valeur</label>
+            <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Valeur</label>
             {/* Si c'est du texte, on propose directement les valeurs existantes */}
             {!estColFiltreNum && (profilColonnes[colonneFiltre]?.valeursUniques.length ?? 0) > 0 ? (
-              <select
+              <select aria-label="Valeur"
                 value={valeurFiltre}
                 onChange={(e) => setValeurFiltre(e.target.value)}
                 className="w-full text-xs p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-medium"
@@ -202,6 +202,7 @@ export default function BarreOutilsDonnees() {
               </select>
             ) : (
               <input
+                aria-label="Valeur du filtre"
                 type={estColFiltreNum ? "number" : "text"}
                 value={valeurFiltre}
                 onChange={(e) => setValeurFiltre(e.target.value)}
@@ -225,15 +226,16 @@ export default function BarreOutilsDonnees() {
       {panneauActif === "calculs" && (
         <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
           {colonnesNumeriques.length < 2 ? (
-            <p className="text-xs text-amber-600">
+            <p className="text-xs text-amber-700">
               Il faut au moins deux colonnes de montants ou de quantités pour créer un calcul mathématique.
             </p>
           ) : (
             <form onSubmit={handleCreerCalcul} className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Nom de la colonne</label>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Nom de la colonne</label>
                 <input
                   type="text"
+                  aria-label="Nom de la colonne"
                   value={nomCalcul}
                   onChange={(e) => setNomCalcul(e.target.value)}
                   placeholder="Ex: Marge, Prix moyen..."
@@ -242,8 +244,8 @@ export default function BarreOutilsDonnees() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Première mesure</label>
-                <select
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Première mesure</label>
+                <select aria-label="Première mesure"
                   value={colA}
                   onChange={(e) => setColA(e.target.value)}
                   className="w-full text-xs p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-medium"
@@ -255,8 +257,8 @@ export default function BarreOutilsDonnees() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Opération</label>
-                <select
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Opération</label>
+                <select aria-label="Opération"
                   value={operateurCalcul}
                   onChange={(e) => setOperateurCalcul(e.target.value as typeof operateurCalcul)}
                   className="w-full text-xs p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-medium"
@@ -270,8 +272,8 @@ export default function BarreOutilsDonnees() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Deuxième mesure</label>
-                <select
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Deuxième mesure</label>
+                <select aria-label="Deuxième mesure"
                   value={colB}
                   onChange={(e) => setColB(e.target.value)}
                   className="w-full text-xs p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-medium"

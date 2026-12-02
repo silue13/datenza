@@ -69,7 +69,7 @@ export default function AffichageErreur({ erreur, retry, format, titre }: Props)
         )}
       </div>
       {!perimee && (
-        <details className="text-[11px] text-slate-500">
+        <details className="text-[11px] text-slate-500 dark:text-slate-400">
           <summary className="cursor-pointer">Détail technique</summary>
           <pre className="mt-1 whitespace-pre-wrap break-words font-mono bg-white/60 dark:bg-slate-900/60 rounded p-2">{detail}</pre>
         </details>

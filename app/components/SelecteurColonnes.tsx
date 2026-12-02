@@ -95,6 +95,7 @@ export default function SelecteurColonnes({
           {/* Champ de recherche interne */}
           <input
             type="search"
+            aria-label="Rechercher un champ"
             value={recherche}
             onChange={(e) => setRecherche(e.target.value)}
             placeholder="Rechercher un champ…"

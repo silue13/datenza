@@ -54,7 +54,7 @@ export default function ModeleDonnees() {
           </span>
         </span>
         <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 shrink-0 group-open:hidden">Ouvrir</span>
-        <span className="text-[11px] font-semibold text-slate-500 shrink-0 hidden group-open:inline">Fermer</span>
+        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 hidden group-open:inline">Fermer</span>
       </summary>
 
       <div className="border-t border-slate-100 dark:border-slate-800 px-4 py-4 sm:px-5 space-y-4">
@@ -80,7 +80,7 @@ export default function ModeleDonnees() {
             </button>
           ))}
         </div>
-        {lectureSeule && <p className="text-[11px] text-slate-500">Projet partagé en lecture seule : le modèle est consultable, pas modifiable.</p>}
+        {lectureSeule && <p className="text-[11px] text-slate-500 dark:text-slate-400">Projet partagé en lecture seule : le modèle est consultable, pas modifiable.</p>}
         {onglet === "tables" ? <OngletTables /> : <OngletMesures entetes={entetes} corps={corps} />}
       </div>
     </details>
@@ -183,15 +183,15 @@ function OngletTables() {
               <div key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-3 space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
-                    <strong>{r.colonnePrincipale}</strong> <span className="text-slate-400">(fichier principal)</span> →{" "}
-                    <strong>{r.colonneCle}</strong> <span className="text-slate-400">({table?.nom ?? "table retirée"})</span>
+                    <strong>{r.colonnePrincipale}</strong> <span className="text-slate-500 dark:text-slate-400">(fichier principal)</span> →{" "}
+                    <strong>{r.colonneCle}</strong> <span className="text-slate-500 dark:text-slate-400">({table?.nom ?? "table retirée"})</span>
                   </p>
                   {!lectureSeule && (
                     <span className="flex items-center gap-1 shrink-0">
-                      <button type="button" title="Modifier la relation" onClick={() => setEdition(r)} className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-900 cursor-pointer">
+                      <button type="button" title="Modifier la relation" onClick={() => setEdition(r)} className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-900 cursor-pointer">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
-                      <button type="button" title="Supprimer la relation" onClick={() => retirerRelation(r.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-900 cursor-pointer">
+                      <button type="button" title="Supprimer la relation" onClick={() => retirerRelation(r.id)} className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-900 cursor-pointer">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </span>
@@ -238,7 +238,7 @@ function OngletTables() {
                 <span key={t.id} className="inline-flex items-center gap-2 pl-2.5 pr-1 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-300">
                   <Table2 className="w-3.5 h-3.5 text-indigo-500" />
                   <strong>{t.nom}</strong>
-                  <span className="text-slate-400">
+                  <span className="text-slate-500 dark:text-slate-400">
                     {t.corps.length.toLocaleString("fr-FR")} lignes · {t.entetes.length} col.{utilisee ? "" : " · non reliée"}
                   </span>
                   {!lectureSeule && (
@@ -246,7 +246,7 @@ function OngletTables() {
                       type="button"
                       title={utilisee ? "Retirer la table et ses relations" : "Retirer la table"}
                       onClick={() => retirerTableReference(t.id)}
-                      className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -255,7 +255,7 @@ function OngletTables() {
               );
             })}
           </div>
-          <p className="text-[11px] text-slate-400">Les tables de référence sont enregistrées avec la session et avec le projet, comme le fichier principal.</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">Les tables de référence sont enregistrées avec la session et avec le projet, comme le fichier principal.</p>
         </div>
       )}
     </div>
@@ -302,7 +302,7 @@ function FormulaireRelation({ initiale, onFermer }: { initiale: Relation; onFerm
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div>
           <label className={etiquette}>Table de référence</label>
-          <select value={rel.tableId} onChange={(e) => changerTable(e.target.value)} className={champ}>
+          <select aria-label="Table de référence" value={rel.tableId} onChange={(e) => changerTable(e.target.value)} className={champ}>
             {tablesReference.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.nom}
@@ -312,7 +312,7 @@ function FormulaireRelation({ initiale, onFermer }: { initiale: Relation; onFerm
         </div>
         <div>
           <label className={etiquette}>Colonne du fichier principal</label>
-          <select value={rel.colonnePrincipale} onChange={(e) => setRel({ ...rel, colonnePrincipale: e.target.value })} className={champ}>
+          <select aria-label="Colonne du fichier principal" value={rel.colonnePrincipale} onChange={(e) => setRel({ ...rel, colonnePrincipale: e.target.value })} className={champ}>
             {colonnesPrincipales.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -322,7 +322,7 @@ function FormulaireRelation({ initiale, onFermer }: { initiale: Relation; onFerm
         </div>
         <div>
           <label className={etiquette}>Clé dans « {table.nom} »</label>
-          <select
+          <select aria-label={`Clé dans « ${table.nom} »`}
             value={rel.colonneCle}
             onChange={(e) => setRel({ ...rel, colonneCle: e.target.value, colonnes: rel.colonnes.filter((c) => c !== e.target.value) })}
             className={champ}
@@ -350,7 +350,7 @@ function FormulaireRelation({ initiale, onFermer }: { initiale: Relation; onFerm
               <label
                 key={c}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer select-none ${
-                  coche ? "border-blue-500 bg-white dark:bg-slate-900 text-blue-800 dark:text-blue-200" : "border-slate-200 dark:border-slate-700 text-slate-500"
+                  coche ? "border-blue-500 bg-white dark:bg-slate-900 text-blue-800 dark:text-blue-200" : "border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"
                 }`}
               >
                 <input
@@ -468,11 +468,11 @@ function OngletMesures({ entetes, corps }: { entetes: string[]; corps: (string |
                       type="button"
                       title="Modifier"
                       onClick={() => setEdition({ id: m.id, nom: m.nom, formule: m.formule, format: m.format, unite: m.unite ?? "" })}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-900 cursor-pointer"
+                      className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-900 cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" title="Supprimer" onClick={() => supprimerMesure(m.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-900 cursor-pointer">
+                    <button type="button" title="Supprimer" onClick={() => supprimerMesure(m.id)} className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-900 cursor-pointer">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </span>
@@ -490,7 +490,7 @@ function OngletMesures({ entetes, corps }: { entetes: string[]; corps: (string |
             Nouvelle mesure
           </button>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-500">Exemples :</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">Exemples :</span>
             {modelesMesures(colonnesNumeriques)
               .filter((x) => !mesures.some((m) => m.nom === x.nom))
               .map((x) => (
@@ -510,7 +510,7 @@ function OngletMesures({ entetes, corps }: { entetes: string[]; corps: (string |
       {edition && (
         <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20 p-3.5 space-y-3">
           <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-            <Calculator className="w-3.5 h-3.5 text-blue-600" />
+            <Calculator className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
             {edition.id ? "Modifier la mesure" : "Nouvelle mesure"}
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
@@ -574,7 +574,7 @@ function OngletMesures({ entetes, corps }: { entetes: string[]; corps: (string |
           </div>
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[11px] text-slate-500 mr-1">Fonctions :</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 mr-1">Fonctions :</span>
               {["SOMME(", "MOYENNE(", "MEDIANE(", "MIN(", "MAX(", "NOMBRE()", "DISTINCT(", "TOTAL(", "SI("].map((f) => (
                 <button key={f} type="button" onClick={() => inserer(f)} className="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
                   {f.replace("(", "").replace(")", "")}
@@ -582,7 +582,7 @@ function OngletMesures({ entetes, corps }: { entetes: string[]; corps: (string |
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-1 max-h-24 overflow-y-auto">
-              <span className="text-[11px] text-slate-500 mr-1">Colonnes :</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 mr-1">Colonnes :</span>
               {entetes.map((h) => (
                 <button key={h} type="button" onClick={() => inserer(`[${h}]`)} className="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-700 dark:text-slate-300 cursor-pointer">
                   [{h}]
@@ -591,7 +591,7 @@ function OngletMesures({ entetes, corps }: { entetes: string[]; corps: (string |
             </div>
             {mesures.filter((m) => m.id !== edition.id).length > 0 && (
               <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[11px] text-slate-500 mr-1">Mesures :</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 mr-1">Mesures :</span>
                 {mesures
                   .filter((m) => m.id !== edition.id)
                   .map((m) => (
@@ -601,7 +601,7 @@ function OngletMesures({ entetes, corps }: { entetes: string[]; corps: (string |
                   ))}
               </div>
             )}
-            <p className="text-[11px] text-slate-500 leading-relaxed">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
               Colonnes et mesures entre crochets. Condition après un point-virgule : <code className="font-mono">SOMME([Montant]; [Culture] = &quot;Cacao&quot;)</code>.
               Part du total : <code className="font-mono">[Ventes] / TOTAL([Ventes])</code>. Une division par zéro donne une valeur vide.
             </p>

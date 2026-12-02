@@ -15,7 +15,7 @@ function Contenu() {
   return <AnalysePage />;
 }
 
-const ATTENTE = <p className="max-w-xl mx-auto py-16 text-center text-sm text-slate-500">Ouverture du projet partagé…</p>;
+const ATTENTE = <p className="max-w-xl mx-auto py-16 text-center text-sm text-slate-500 dark:text-slate-400">Ouverture du projet partagé…</p>;
 
 /** L'identifiant du lien n'est connu qu'à la visite : la page attend dans un Suspense. */
 export default function PartagePage() {
@@ -53,7 +53,7 @@ function ProjetPartageVue() {
     return (
       <div className="max-w-xl mx-auto py-16 text-center space-y-4">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Projet partagé indisponible</h1>
-        <p className="text-sm text-slate-500">{erreur}</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{erreur}</p>
         <Link href="/" className="inline-block rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition">
           Découvrir DATENZA
         </Link>

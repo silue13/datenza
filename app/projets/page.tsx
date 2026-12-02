@@ -198,9 +198,9 @@ export default function ProjetsPage() {
   const entete = (
     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
       <div>
-        <span className="text-xs font-bold uppercase tracking-wider text-blue-600">DATENZA</span>
+        <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">DATENZA</span>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5">Mes projets</h1>
-        <p className="text-slate-500 text-xs mt-1">Enregistrez un fichier avec ses filtres et ses graphiques, rouvrez-le plus tard, partagez-le par lien.</p>
+        <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">Enregistrez un fichier avec ses filtres et ses graphiques, rouvrez-le plus tard, partagez-le par lien.</p>
       </div>
       {utilisateur && (
         <Link href="/compte" className={BOUTON_SECONDAIRE}>
@@ -222,7 +222,7 @@ export default function ProjetsPage() {
           {!configure ? (
             <p className="text-sm text-slate-600 dark:text-slate-300">Les comptes ne sont pas encore activés sur cette installation.</p>
           ) : sessionEnCours ? (
-            <p className="text-sm text-slate-500">Chargement de votre session…</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Chargement de votre session…</p>
           ) : (
             <>
               <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
@@ -259,18 +259,18 @@ export default function ProjetsPage() {
       <section className={`${CARTE} p-5 space-y-3`}>
         <h2 className="text-sm font-bold text-slate-900 dark:text-white">Fichier en cours</h2>
         {!restaurationTerminee ? (
-          <p className="text-xs text-slate-500">Chargement…</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Chargement…</p>
         ) : !aDesDonnees ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Aucun fichier n&apos;est chargé.{" "}
-            <Link href="/" className="text-blue-600 hover:underline">
+            <Link href="/" className="text-blue-600 dark:text-blue-400 hover:underline">
               Importez un fichier
             </Link>{" "}
             pour l&apos;enregistrer comme projet, ou ouvrez un projet ci-dessous.
           </p>
         ) : (
           <>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {projetCourant ? (
                 <>
                   Projet ouvert : <strong className="text-slate-800 dark:text-slate-200">{projetCourant.nom}</strong>. Vos changements ne sont envoyés dans votre compte que lorsque vous cliquez sur « Mettre à jour ».
@@ -319,9 +319,9 @@ export default function ProjetsPage() {
         </div>
 
         {!listeChargee ? (
-          <p className="text-xs text-slate-500">Chargement de vos projets…</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Chargement de vos projets…</p>
         ) : projets.length === 0 ? (
-          <div className={`${CARTE} p-6 text-center text-xs text-slate-500`}>Aucun projet enregistré pour le moment.</div>
+          <div className={`${CARTE} p-6 text-center text-xs text-slate-500 dark:text-slate-400`}>Aucun projet enregistré pour le moment.</div>
         ) : (
           <ul className="space-y-3">
             {projets.map((p) => {
@@ -364,10 +364,10 @@ export default function ProjetsPage() {
                           )}
                         </p>
                       )}
-                      <p className="text-[11px] text-slate-500 truncate">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {p.nom_fichier || "Fichier"} · {p.nb_lignes.toLocaleString("fr-FR")} lignes · {p.nb_colonnes} colonnes · {formaterTaille(p.taille_octets)}
                       </p>
-                      <p className="text-[11px] text-slate-400">Modifié le {dateLisible(p.updated_at)}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Modifié le {dateLisible(p.updated_at)}</p>
                     </div>
 
                     <div className="flex flex-wrap gap-2 shrink-0">
@@ -423,7 +423,7 @@ export default function ProjetsPage() {
                           className={`${CHAMP} flex-1 min-w-0 !text-xs !py-1.5 font-mono`}
                         />
                         <button type="button" onClick={() => void copierLien(p)} className={BOUTON_SECONDAIRE}>
-                          {copie === p.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copie === p.id ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
                           {copie === p.id ? "Copié" : "Copier"}
                         </button>
                         <button type="button" onClick={() => void basculerPartage(p)} disabled={!!occupe} className={BOUTON_SECONDAIRE}>
@@ -433,7 +433,7 @@ export default function ProjetsPage() {
                       </>
                     ) : (
                       <>
-                        <p className="flex-1 text-[11px] text-slate-500">Non partagé : vous seul pouvez ouvrir ce projet.</p>
+                        <p className="flex-1 text-[11px] text-slate-500 dark:text-slate-400">Non partagé : vous seul pouvez ouvrir ce projet.</p>
                         <button type="button" onClick={() => void basculerPartage(p)} disabled={!!occupe} className={BOUTON_SECONDAIRE}>
                           <Link2 className="w-3.5 h-3.5" />
                           Partager par lien
@@ -442,7 +442,7 @@ export default function ProjetsPage() {
                     )}
                   </div>
                   {p.partage_id && (
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       Toute personne disposant de ce lien voit le projet en lecture seule, sans compte, tel qu&apos;à sa dernière mise à jour.
                     </p>
                   )}

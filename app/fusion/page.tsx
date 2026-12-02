@@ -307,7 +307,7 @@ export default function FusionNettoyagePage() {
             <label htmlFor="fichiers-fusion-input" className="cursor-pointer flex flex-col items-center gap-3">
               <div
                 className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-inner transition-colors ${
-                  estEnGlissement ? "bg-purple-600 text-white" : "bg-purple-50 dark:bg-purple-950/40 text-purple-600"
+                  estEnGlissement ? "bg-purple-600 text-white" : "bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400"
                 }`}
               >
                 <Upload className="w-7 h-7" />
@@ -316,7 +316,7 @@ export default function FusionNettoyagePage() {
                 <p className="font-bold text-sm text-slate-800 dark:text-slate-100">
                   {estEnGlissement ? "Relâchez vos fichiers ici !" : "Glissez vos fichiers ici ou cliquez pour parcourir"}
                 </p>
-                <p className="text-xs text-slate-400 mt-1">Prise en charge de plusieurs fichiers Excel (.xlsx, .xls) et CSV</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Prise en charge de plusieurs fichiers Excel (.xlsx, .xls) et CSV</p>
               </div>
             </label>
           </div>
@@ -324,10 +324,10 @@ export default function FusionNettoyagePage() {
           {/* Liste des fichiers importés */}
           {fichiersBruts.length > 0 && (
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
-              <h3 className="font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                <Files className="w-4 h-4 text-purple-600" />
+              <h2 className="font-bold text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <Files className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                 Fichiers prêts pour l&apos;opération ({fichiersBruts.length})
-              </h3>
+              </h2>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {fichiersBruts.map((f, i) => (
                   <div key={i} className="py-2.5 flex items-center justify-between text-xs">
@@ -335,14 +335,14 @@ export default function FusionNettoyagePage() {
                       <FileSpreadsheet className="w-4 h-4 text-emerald-500 shrink-0" />
                       <div>
                         <span className="font-bold text-slate-800 dark:text-slate-200">{f.nom}</span>
-                        <span className="text-[11px] text-slate-400 ml-2">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-2">
                           ({f.corps.length.toLocaleString("fr-FR")} lignes · {f.entetes.length} colonnes)
                         </span>
                       </div>
                     </div>
                     <button
                       onClick={() => supprimerFichier(i)}
-                      className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition cursor-pointer"
+                      className="text-slate-500 dark:text-slate-400 hover:text-rose-600 p-1 rounded-lg transition cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -356,10 +356,10 @@ export default function FusionNettoyagePage() {
         {/* Panneau de configuration (Mode & Règles) */}
         <div className="space-y-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
-              <Settings2 className="w-4 h-4 text-indigo-600" />
+            <h2 className="font-bold text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
+              <Settings2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               Mode d&apos;assemblage des données
-            </h3>
+            </h2>
 
             {/* Sélecteur de Mode : Empilement vs Jointure */}
             <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
@@ -368,8 +368,8 @@ export default function FusionNettoyagePage() {
                 onClick={() => setModeAssemblage("empilement")}
                 className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition ${
                   modeAssemblage === "empilement"
-                    ? "bg-white dark:bg-slate-900 text-purple-600 shadow-xs"
-                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    ? "bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
@@ -381,8 +381,8 @@ export default function FusionNettoyagePage() {
                 onClick={() => setModeAssemblage("jointure")}
                 className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition ${
                   modeAssemblage === "jointure"
-                    ? "bg-white dark:bg-slate-900 text-purple-600 shadow-xs"
-                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    ? "bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
                 <GitMerge className="w-3.5 h-3.5" />
@@ -394,7 +394,7 @@ export default function FusionNettoyagePage() {
             {modeAssemblage === "jointure" && (
               <div className="space-y-3.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                 {fichiersBruts.length < 2 ? (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60">
+                  <p className="text-[11px] text-amber-700 dark:text-amber-400 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60">
                     Veuillez ajouter au moins 2 fichiers pour activer la comparaison relationnelle.
                   </p>
                 ) : (
@@ -402,11 +402,11 @@ export default function FusionNettoyagePage() {
                     {/* Choix des tables et des clés */}
                     <div className="space-y-2">
                       <div>
-                        <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1">
+                        <label className="block text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 mb-1">
                           Table A (Gauche) & Clé
                         </label>
                         <div className="grid grid-cols-2 gap-1.5">
-                          <select
+                          <select aria-label="Table A (gauche)"
                             value={idxTableA}
                             onChange={(e) => setIdxTableA(Number(e.target.value))}
                             className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-xs font-semibold truncate"
@@ -418,7 +418,7 @@ export default function FusionNettoyagePage() {
                             ))}
                           </select>
 
-                          <select
+                          <select aria-label="Clé de jointure de la table A"
                             value={cleActiveA}
                             onChange={(e) => setCleChoisieA(e.target.value)}
                             className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-xs font-bold text-purple-700 dark:text-purple-300 truncate"
@@ -433,11 +433,11 @@ export default function FusionNettoyagePage() {
                       </div>
 
                       <div>
-                        <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1">
+                        <label className="block text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 mb-1">
                           Table B (Droite) & Clé
                         </label>
                         <div className="grid grid-cols-2 gap-1.5">
-                          <select
+                          <select aria-label="Table B (droite)"
                             value={idxTableB}
                             onChange={(e) => setIdxTableB(Number(e.target.value))}
                             className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-xs font-semibold truncate"
@@ -449,7 +449,7 @@ export default function FusionNettoyagePage() {
                             ))}
                           </select>
 
-                          <select
+                          <select aria-label="Clé de jointure de la table B"
                             value={cleActiveB}
                             onChange={(e) => setCleChoisieB(e.target.value)}
                             className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-xs font-bold text-purple-700 dark:text-purple-300 truncate"
@@ -466,7 +466,7 @@ export default function FusionNettoyagePage() {
 
                     {/* Types de jointures Power Query */}
                     <div>
-                      <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5">
+                      <label className="block text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 mb-1.5">
                         Type de réconciliation
                       </label>
                       <div className="grid grid-cols-1 gap-1.5">
@@ -482,13 +482,13 @@ export default function FusionNettoyagePage() {
                             name="typeJointure"
                             checked={typeJointure === "inter"}
                             onChange={() => setTypeJointure("inter")}
-                            className="text-purple-600 mt-0.5"
+                            className="text-purple-600 dark:text-purple-400 mt-0.5"
                           />
                           <div>
                             <span className="font-bold text-slate-800 dark:text-slate-100 block">
                               Interne (Inter)
                             </span>
-                            <span className="text-[10px] text-slate-500">
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">
                               Conserve uniquement les lignes communes présentes à la fois dans A et B.
                             </span>
                           </div>
@@ -506,13 +506,13 @@ export default function FusionNettoyagePage() {
                             name="typeJointure"
                             checked={typeJointure === "anti_gauche"}
                             onChange={() => setTypeJointure("anti_gauche")}
-                            className="text-purple-600 mt-0.5"
+                            className="text-purple-600 dark:text-purple-400 mt-0.5"
                           />
                           <div>
                             <span className="font-bold text-slate-800 dark:text-slate-100 block">
                               Anti-gauche (Écarts propres à A)
                             </span>
-                            <span className="text-[10px] text-slate-500">
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">
                               Isole les lignes du fichier A qui n&apos;ont aucune correspondance dans B (ex. impayés, manques).
                             </span>
                           </div>
@@ -530,13 +530,13 @@ export default function FusionNettoyagePage() {
                             name="typeJointure"
                             checked={typeJointure === "anti_droite"}
                             onChange={() => setTypeJointure("anti_droite")}
-                            className="text-purple-600 mt-0.5"
+                            className="text-purple-600 dark:text-purple-400 mt-0.5"
                           />
                           <div>
                             <span className="font-bold text-slate-800 dark:text-slate-100 block">
                               Anti-droite (Écarts propres à B)
                             </span>
-                            <span className="text-[10px] text-slate-500">
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">
                               Isole les lignes du fichier B absentes de A (ex. nouveaux arrivants, orphelins).
                             </span>
                           </div>
@@ -554,13 +554,13 @@ export default function FusionNettoyagePage() {
                             name="typeJointure"
                             checked={typeJointure === "gauche_externe"}
                             onChange={() => setTypeJointure("gauche_externe")}
-                            className="text-purple-600 mt-0.5"
+                            className="text-purple-600 dark:text-purple-400 mt-0.5"
                           />
                           <div>
                             <span className="font-bold text-slate-800 dark:text-slate-100 block">
                               Gauche externe (Enrichissement)
                             </span>
-                            <span className="text-[10px] text-slate-500">
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">
                               Conserve l&apos;intégralité de A et y rattache les colonnes de B lorsqu&apos;elles existent.
                             </span>
                           </div>
@@ -579,13 +579,13 @@ export default function FusionNettoyagePage() {
                   type="checkbox"
                   checked={options.supprimerDoublons}
                   onChange={(e) => setOptions({ ...options, supprimerDoublons: e.target.checked })}
-                  className="rounded text-purple-600 mt-0.5"
+                  className="rounded text-purple-600 dark:text-purple-400 mt-0.5"
                 />
                 <div>
                   <span className="font-bold text-slate-800 dark:text-slate-200 block">
                     Purger les doublons stricts
                   </span>
-                  <span className="text-[11px] text-slate-400">Élimine les lignes strictement identiques.</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">Élimine les lignes strictement identiques.</span>
                 </div>
               </label>
 
@@ -597,13 +597,13 @@ export default function FusionNettoyagePage() {
                     onChange={(e) =>
                       setOptions({ ...options, alignerColonnesSimilaires: e.target.checked })
                     }
-                    className="rounded text-purple-600 mt-0.5"
+                    className="rounded text-purple-600 dark:text-purple-400 mt-0.5"
                   />
                   <div>
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">
                       Aligner les en-têtes similaires
                     </span>
-                    <span className="text-[11px] text-slate-400">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
                       Réunit « Montant TTC » et « montant_ttc » dans la même colonne.
                     </span>
                   </div>
@@ -615,13 +615,13 @@ export default function FusionNettoyagePage() {
                   type="checkbox"
                   checked={options.harmoniserDates}
                   onChange={(e) => setOptions({ ...options, harmoniserDates: e.target.checked })}
-                  className="rounded text-purple-600 mt-0.5"
+                  className="rounded text-purple-600 dark:text-purple-400 mt-0.5"
                 />
                 <div>
                   <span className="font-bold text-slate-800 dark:text-slate-200 block">
                     Harmoniser les dates (ISO)
                   </span>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     Normalise au format AAAA-MM-JJ sans toucher aux montants.
                   </span>
                 </div>
@@ -634,13 +634,13 @@ export default function FusionNettoyagePage() {
                   onChange={(e) =>
                     setOptions({ ...options, harmoniserFormatsNumeriques: e.target.checked })
                   }
-                  className="rounded text-purple-600 mt-0.5"
+                  className="rounded text-purple-600 dark:text-purple-400 mt-0.5"
                 />
                 <div>
                   <span className="font-bold text-slate-800 dark:text-slate-200 block">
                     Corriger les nombres corrompus
                   </span>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     Nettoie symboles monétaires (€, FCFA), espaces et virgules.
                   </span>
                 </div>
@@ -651,13 +651,13 @@ export default function FusionNettoyagePage() {
                   type="checkbox"
                   checked={options.nettoyerEspaces}
                   onChange={(e) => setOptions({ ...options, nettoyerEspaces: e.target.checked })}
-                  className="rounded text-purple-600 mt-0.5"
+                  className="rounded text-purple-600 dark:text-purple-400 mt-0.5"
                 />
                 <div>
                   <span className="font-bold text-slate-800 dark:text-slate-200 block">
                     Supprimer les espaces parasites
                   </span>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     Élimine les espaces de début, fin et doubles espaces.
                   </span>
                 </div>
@@ -681,13 +681,13 @@ export default function FusionNettoyagePage() {
         <section className="space-y-6 pt-4 border-t border-slate-200 dark:border-slate-800">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">
                 {resultat.rapport.mode === "jointure" ? "Lignes Résultantes" : "Volume Consolidé"}
               </span>
               <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
                 {resultat.rapport.lignesFinales.toLocaleString("fr-FR")} lignes
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Sur {resultat.rapport.lignesInitialesTotal.toLocaleString("fr-FR")} lignes initiales
               </p>
             </div>
@@ -695,19 +695,19 @@ export default function FusionNettoyagePage() {
             {resultat.rapport.mode === "jointure" ? (
               <>
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-                  <span className="text-[10px] font-bold text-purple-600 uppercase">Correspondances</span>
+                  <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 uppercase">Correspondances</span>
                   <p className="text-xl font-black text-purple-700 dark:text-purple-300 mt-1">
                     {(resultat.rapport.nbCorrespondances || 0).toLocaleString("fr-FR")}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Paires clés réconciliées</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Paires clés réconciliées</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
                   <span className="text-[10px] font-bold text-amber-500 uppercase">Écarts A (Orphelins)</span>
-                  <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1">
+                  <p className="text-xl font-black text-amber-700 dark:text-amber-400 mt-1">
                     {(resultat.rapport.nbOrphelinsA || 0).toLocaleString("fr-FR")}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Absents du second fichier</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Absents du second fichier</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
@@ -715,7 +715,7 @@ export default function FusionNettoyagePage() {
                   <p className="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
                     {resultat.entetes.length} colonnes
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Structure de sortie</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Structure de sortie</p>
                 </div>
               </>
             ) : (
@@ -725,15 +725,15 @@ export default function FusionNettoyagePage() {
                   <p className="text-xl font-black text-rose-600 dark:text-rose-400 mt-1">
                     {resultat.rapport.doublonsSupprimes.toLocaleString("fr-FR")}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Lignes redondantes éliminées</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Lignes redondantes éliminées</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
                   <span className="text-[10px] font-bold text-emerald-500 uppercase">Nombres & Dates</span>
-                  <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                  <p className="text-xl font-black text-emerald-700 dark:text-emerald-400 mt-1">
                     {(resultat.rapport.nombresHarmonises + resultat.rapport.datesHarmonisees).toLocaleString("fr-FR")}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Formats standardisés</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Formats standardisés</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
@@ -741,7 +741,7 @@ export default function FusionNettoyagePage() {
                   <p className="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
                     {resultat.entetes.length} colonnes
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     {resultat.rapport.colonnesFusionnees.length} variantes alignées
                   </p>
                 </div>
@@ -755,7 +755,7 @@ export default function FusionNettoyagePage() {
               <span className="font-bold text-xs text-slate-700 dark:text-slate-300">
                 Aperçu des 10 premières lignes résultantes
               </span>
-              <span className="text-[11px] text-slate-400">Total : {resultat.corps.length} enregistrements</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">Total : {resultat.corps.length} enregistrements</span>
             </div>
             <div className="overflow-x-auto max-h-72">
               <table className="w-full text-left text-xs border-collapse">

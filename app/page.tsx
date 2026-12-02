@@ -302,6 +302,7 @@ export default function HomePage() {
       >
         <input
           type="file"
+          aria-label="Importer des fichiers de données (Excel, CSV, TSV, TXT ou JSON)"
           accept={EXTENSIONS_ACCEPTEES}
           multiple
           disabled={enChargement}
@@ -329,19 +330,19 @@ export default function HomePage() {
                 ? "Traitement et vérification des données..."
                 : "Glissez vos fichiers ici ou touchez pour parcourir"}
             </p>
-            <p className="text-[11px] sm:text-xs text-slate-400 mt-1">
+            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1">
               Prise en charge de plusieurs fichiers Excel (.xlsx, .xls, .ods), CSV, TSV, TXT et JSON
             </p>
           </div>
 
-          <div className="flex items-center justify-center gap-3 sm:gap-4 text-xs text-slate-500 pt-1 font-medium">
+          <div className="flex items-center justify-center gap-3 sm:gap-4 text-xs text-slate-500 dark:text-slate-400 pt-1 font-medium">
             <span className="flex items-center gap-1.5">
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
               Excel
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-blue-600" />
+              <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               CSV
             </span>
           </div>
@@ -357,11 +358,11 @@ export default function HomePage() {
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm space-y-3"
       >
         <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <Radio className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Ou connectez une source en direct</h3>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Ou connectez une source en direct</h2>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
               Feuille Google Sheets ou adresse d&apos;un fichier CSV, Excel ou JSON. Les données se rechargent ensuite d&apos;un clic, sans réimporter.
             </p>
@@ -372,7 +373,7 @@ export default function HomePage() {
             Adresse de la source
           </label>
           <div className="relative flex-1">
-            <Link2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Link2 className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="adresse-source"
               type="text"
@@ -395,7 +396,7 @@ export default function HomePage() {
             {connexionEnCours ? "Connexion…" : "Connecter"}
           </button>
         </div>
-        <p className="text-[11px] text-slate-400 leading-relaxed">
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
           Google Sheets : la feuille doit être partagée en « Tous les utilisateurs disposant du lien ». Le fichier est téléchargé par le serveur de
           DATENZA, qui ne le conserve pas.
         </p>
@@ -414,10 +415,10 @@ export default function HomePage() {
         <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-3 sm:space-y-4 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 Fichiers importés ({fichiers.length})
-              </h3>
-              <p className="text-[11px] sm:text-xs text-slate-400">
+              </h2>
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
                 Touchez un fichier pour l&apos;activer ou cochez les cases pour comparer
               </p>
             </div>
@@ -453,6 +454,7 @@ export default function HomePage() {
                     <input
                       type="checkbox"
                       checked={estCochePourComparer}
+                      aria-label={`Comparer le fichier ${f.nom}`}
                       onClick={(e) => e.stopPropagation()}
                       onChange={() => basculerSelectionComparaison(f.id)}
                       title="Cocher pour comparer ce fichier"
@@ -461,7 +463,7 @@ export default function HomePage() {
 
                     <div className="min-w-0">
                       <p className="font-bold truncate text-xs">{f.nom}</p>
-                      <p className="text-[10px] text-slate-400">
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
                         {f.nbLignes.toLocaleString("fr-FR")} lignes · {f.entetes.length} cols
                       </p>
                       {f.avertissements && f.avertissements.length > 0 && (
@@ -491,7 +493,7 @@ export default function HomePage() {
                         e.stopPropagation();
                         retirerFichier(f.id);
                       }}
-                      className="p-1 text-slate-400 hover:text-rose-600 transition"
+                      className="p-1 text-slate-500 dark:text-slate-400 hover:text-rose-600 transition"
                       title="Retirer ce fichier"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -508,7 +510,7 @@ export default function HomePage() {
       {nomFichier && (
         <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/40 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-3 truncate">
-            <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 flex items-center justify-center font-bold shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 flex items-center justify-center font-bold shrink-0">
               <Check className="w-4 h-4" />
             </div>
             <div className="truncate">
@@ -536,7 +538,7 @@ export default function HomePage() {
               <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
                 Périmètre de l&apos;analyse
               </h2>
-              <p className="text-[11px] sm:text-xs text-slate-500">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
                 {choisies.length} colonne(s) sélectionnée(s) sur {entetes.length}
               </p>
             </div>
@@ -547,7 +549,7 @@ export default function HomePage() {
                 onClick={toutCocher}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition"
               >
-                <CheckSquare className="w-3.5 h-3.5 text-blue-600" />
+                <CheckSquare className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                 Tout cocher
               </button>
               <button
@@ -555,7 +557,7 @@ export default function HomePage() {
                 onClick={toutDecocher}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition"
               >
-                <Square className="w-3.5 h-3.5 text-slate-400" />
+                <Square className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 Tout décocher
               </button>
             </div>
@@ -614,10 +616,10 @@ export default function HomePage() {
         <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-4 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800 pb-3">
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 Aperçu des données brutes
-              </h3>
-              <p className="text-[10px] sm:text-xs text-slate-400">
+              </h2>
+              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400">
                 Affichage des {lignesParPage} premières lignes sur {corps.length.toLocaleString("fr-FR")}
               </p>
             </div>
@@ -629,8 +631,8 @@ export default function HomePage() {
                 onClick={() => setModeVue("tableau")}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition ${
                   modeVue === "tableau"
-                    ? "bg-white dark:bg-slate-900 text-blue-600 shadow-xs"
-                    : "text-slate-500"
+                    ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs"
+                    : "text-slate-500 dark:text-slate-400"
                 }`}
               >
                 <Table className="w-3 h-3" />
@@ -641,8 +643,8 @@ export default function HomePage() {
                 onClick={() => setModeVue("fiches")}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition ${
                   modeVue === "fiches"
-                    ? "bg-white dark:bg-slate-900 text-blue-600 shadow-xs"
-                    : "text-slate-500"
+                    ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs"
+                    : "text-slate-500 dark:text-slate-400"
                 }`}
               >
                 <LayoutGrid className="w-3 h-3" />
@@ -661,13 +663,13 @@ export default function HomePage() {
                 return (
                   <div
                     key={idx}
-                    className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850 space-y-2"
+                    className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 space-y-2"
                   >
                     <div className="flex items-center justify-between border-b border-slate-200/50 dark:border-slate-800 pb-1.5 text-xs font-bold text-slate-900 dark:text-white">
                       <span className="truncate">
                         {val0 !== undefined && val0 !== "" ? String(val0) : `Ligne ${pageIndex * lignesParPage + idx + 1}`}
                       </span>
-                      <span className="text-[10px] text-slate-400 font-mono">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                         #{pageIndex * lignesParPage + idx + 1}
                       </span>
                     </div>
@@ -679,7 +681,7 @@ export default function HomePage() {
                             key={h}
                             className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800"
                           >
-                            <span className="text-[10px] text-slate-400 block truncate">
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
                               {h.replace(/_/g, " ")}
                             </span>
                             <span className="font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate block">

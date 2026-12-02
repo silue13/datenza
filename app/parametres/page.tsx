@@ -259,7 +259,7 @@ export default function ParametresPage() {
             <button
               type="button"
               onClick={() => setAfficherGuideIos(false)}
-              className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               aria-label="Fermer"
             >
               <X className="h-4 w-4" />
