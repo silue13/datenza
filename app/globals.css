@@ -340,6 +340,17 @@ html {
   display: none !important;
 }
 
+/* Image figée d'un graphique, créée juste avant l'impression (lib/analyse/impression.ts) */
+.image-impression-graphique {
+  display: none;
+}
+
+/* Pendant la préparation de l'impression (un instant, sans affichage) : les étapes fermées sont mises en page
+   pour que leurs graphiques aient une taille et puissent être dessinés */
+.preparation-impression [role="tabpanel"].hidden {
+  display: block !important;
+}
+
 @media print {
   .print-only {
     display: block !important;
@@ -438,9 +449,52 @@ html {
     page-break-after: avoid !important;
   }
 
-  /* 6. Hauteurs proportionnées pour les visuels */
+  /* 6. Hauteurs proportionnées pour les visuels.
+     Les canevas Chart.js s'effacent quand le navigateur les redimensionne pour l'impression : ils sont remplacés
+     par une image figée du graphique (lib/analyse/impression.ts). Son conteneur perd sa hauteur fixe d'écran. */
   canvas {
     max-height: 200px !important;
+  }
+
+  .canevas-masque-impression {
+    display: none !important;
+  }
+
+  .image-impression-graphique {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 280px !important;
+    object-fit: contain;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  *:has(> .image-impression-graphique) {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  /* Les cartes d'une même rangée ne s'étirent plus à la hauteur de la plus haute (grands vides noirs) */
+  .grid {
+    align-items: start !important;
+  }
+
+  /* Cartes de graphiques : une par ligne, et elles peuvent passer d'une page à l'autre
+     (le graphique lui-même reste d'un seul tenant) au lieu de laisser des demi-pages vides */
+  .print-une-colonne {
+    grid-template-columns: 1fr !important;
+  }
+
+  .print-une-colonne > *,
+  [data-carte-graphique].print-eviter-coupure {
+    grid-column: auto !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
   }
 
   .leaflet-container {

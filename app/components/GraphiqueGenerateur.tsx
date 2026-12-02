@@ -1006,7 +1006,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
           </div>
 
           <div
-            className={`grid ${vueTableauDeBord ? "gap-4" : "gap-5"} ${
+            className={`print-une-colonne grid ${vueTableauDeBord ? "gap-4" : "gap-5"} ${
               graphiquesRecommandes.length === 1 ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"
             }`}
           >
@@ -1346,7 +1346,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
           </h3>
 
           <div
-            className={`grid gap-5 ${
+            className={`print-une-colonne grid gap-5 ${
               graphiquesGeneres.length === 1 ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"
             }`}
           >
