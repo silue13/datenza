@@ -114,8 +114,9 @@ function nettoyerNomAffichage(nom?: string): string {
   s = s.replace(/sous_prefecture/gi, "Sous-préfecture");
   s = s.replace(/departement/gi, "Département");
   s = s.replace(/_/g, " ");
-  s = s.replace(/([a-z])([A-Z])/g, "$1 $2");
-  return s.charAt(0).toUpperCase() + s.slice(1).trim();
+  s = s.replace(/([a-z])([A-Z])/g, "$1 $2").trim();
+  // Majuscule après le nettoyage : couper le reste (.slice(1).trim()) mangeait l'espace de « 8 valeur(s)… »
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 const H_CORR = ({ children }: { children?: ReactNode }) => (

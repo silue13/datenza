@@ -435,7 +435,13 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
     if (additif) texte += `, soit ${nb(Math.round((premier.valeur / total) * 1000) / 10)} % du total des ${zones.length} ${mots.des} renseigné${niveau === "regions" ? "e" : ""}s`;
     texte += `. La valeur la plus faible est celle de « ${dernier.zone} » (${nb(dernier.valeur)}).`;
     const sansDonnee = contoursActifs.features.length - zones.length;
-    if (sansDonnee > 0) texte += ` ${sansDonnee} ${sansDonnee > 1 ? mots.des : mots.un} sur ${contoursActifs.features.length} sans donnée (non colorées).`;
+    // Formulé comme une couverture, pas comme un défaut : un fichier de 11 villes ne couvre pas les 33 régions du pays
+    if (sansDonnee > 0) {
+      const f = niveau === "regions" ? "e" : "";
+      texte += ` Vos données couvrent ${zones.length} des ${contoursActifs.features.length} ${mots.des} du pays ; ${
+        sansDonnee > 1 ? `les ${sansDonnee} autres, absent${f}s du fichier, restent` : `${f ? "la dernière" : "le dernier"}, absent${f} du fichier, reste`
+      } sans couleur.`;
+    }
     if (agregation === "Moyenne") texte += ` Il s'agit de moyennes par ${mots.un} : elles ne s'additionnent pas.`;
     return texte;
   }, [resultatZones, contoursActifs, niveau, agregation]);
