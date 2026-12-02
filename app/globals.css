@@ -347,6 +347,10 @@ html {
   height: 220px !important;
 }
 
+.preparation-impression .cadre-carte-encadre {
+  height: 200px !important;
+}
+
 /* ============================================================
    RÈGLES D'EXPORT PDF / IMPRESSION EXECUTIVE DATENZA
    ============================================================ */
@@ -460,6 +464,15 @@ html {
   /* Le cadre de la carte suit la hauteur imprimée (sinon un grand vide reste sous la carte) */
   .cadre-carte-leaflet {
     height: 220px !important;
+  }
+
+  .cadre-carte-encadre {
+    height: 200px !important;
+  }
+
+  .cadre-carte-encadre .leaflet-container {
+    height: 200px !important;
+    max-height: 200px !important;
   }
 
   .leaflet-container {

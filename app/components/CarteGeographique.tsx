@@ -4,7 +4,7 @@ import { COULEUR_PRINCIPALE } from "../../lib/analyse/themeGraphique";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 import { MapPin, Presentation, Calendar } from "lucide-react";
-import { trouverLieuCI, cleGeo, PAYS_DU_MONDE } from "../../lib/geoci/data";
+import { trouverLieuCI, trouverPays, cleGeo } from "../../lib/geoci/data";
 import { parseNombre, type Cellule, estValeurVide, arrondir } from "../../lib/analyse/utils";
 import { useData, type GraphiqueEpingle } from "../context/DataContext";
 import type { Feature } from "geojson";
@@ -179,7 +179,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
         const v = String(ligne[idx] ?? "").trim();
         if (!v) continue;
         const cle = cleGeo(v);
-        if (!reconnus.has(cle) && (trouverLieuCI(v) || PAYS_DU_MONDE[cle])) reconnus.add(cle);
+        if (!reconnus.has(cle) && (trouverLieuCI(v) || trouverPays(v))) reconnus.add(cle);
       }
       if (reconnus.size > meilleurScore) {
         meilleurScore = reconnus.size;
@@ -214,7 +214,9 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
   const [colonneMesure, setColonneMesure] = useState<string>(ordonnerMesures(colonnesNumeriques)[0] || "");
   const [agregation, setAgregation] = useState<AgregationCarte>("Somme");
   const [externes, setExternes] = useState<Record<string, { lat: number; lng: number } | null>>({});
-  const demandes = useRef(new Set<string>());
+  // Lieux déjà cherchés en Côte d'Ivoire : trouvé ou non (une nouvelle passe, après un filtre, ne les redemande pas)
+  const demandes = useRef(new Map<string, boolean>());
+  const demandesMonde = useRef(new Set<string>());
   const [estDejaInclus, setEstDejaInclus] = useState(false);
 
   // 3. CONSTRUCTION DES POINTS GÉOGRAPHIQUES
@@ -289,7 +291,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
 
     Array.from(mapLieux.values()).forEach((g) => {
       const nom = g.nom;
-      let coord = trouverLieuCI(nom) || (PAYS_DU_MONDE[cleGeo(nom)] ?? null);
+      let coord = trouverLieuCI(nom) || trouverPays(nom);
       if (!coord && externes[nom]) coord = [externes[nom]!.lat, externes[nom]!.lng];
       if (!coord) return;
 
@@ -340,7 +342,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
       const cle = cleGeo(lieu) || lieu;
       if (places.has(cle) || manquants.has(cle)) continue;
       // Encore en cours de recherche (réponse du géocodeur pas arrivée) : on ne l'annonce pas comme introuvable
-      if (!trouverLieuCI(lieu) && !PAYS_DU_MONDE[cle] && externes[lieu] === undefined) continue;
+      if (!trouverLieuCI(lieu) && !trouverPays(lieu) && externes[lieu] === undefined) continue;
       manquants.set(cle, lieu);
     }
     // La carte n'affiche que les MAX_LIEUX premiers : les suivants ne sont pas « introuvables »
@@ -413,8 +415,11 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
 
   const zonesDisponibles = !!resultatZones && resultatZones.zones.length >= 2;
   const [modeChoisi, setModeChoisi] = useState<"cercles" | "zones" | null>(null);
-  // Carte colorée par zones dès qu'elle est possible (villes regroupées dans leur région) ; les cercles restent au choix
-  const mode: "cercles" | "zones" = !zonesDisponibles ? "cercles" : modeChoisi ?? "zones";
+  // Lieux hors de Côte d'Ivoire (pays étrangers, villes du monde) : la carte colorée, limitée au pays, les cacherait
+  const pointsHorsCI = useMemo(() => points.filter((p) => !estDansFrontieresCI(p.lat, p.lng)), [points]);
+  // Carte colorée par zones dès qu'elle est possible (villes regroupées dans leur région) ; les cercles restent au choix.
+  // Avec des lieux à l'étranger, les cercles sont proposés d'abord : eux montrent tous les lieux.
+  const mode: "cercles" | "zones" = !zonesDisponibles ? "cercles" : modeChoisi ?? (pointsHorsCI.length > 0 ? "cercles" : "zones");
   const enZones = mode === "zones" && !!resultatZones && !!contoursActifs;
 
   const classesZones = useMemo(() => classerValeurs((resultatZones?.zones ?? []).map((z) => z.valeur)), [resultatZones]);
@@ -493,37 +498,66 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
       const idxGeo = entetes.indexOf(colonneGeo);
       if (idxGeo === -1) return;
 
-      const candidats = Array.from(new Set(corps.map((l) => String(l[idxGeo] ?? "").trim())));
+      const candidats = Array.from(new Set(corps.map((l) => String(l[idxGeo] ?? "").trim()))).filter(
+        (nom) => nom && !/^\d+$/.test(nom) && nom !== "—" && nom !== "-" && !/^total/i.test(nom)
+      );
 
+      const chercher = async (nom: string, monde: boolean): Promise<{ lat: number; lng: number } | null> => {
+        // Monde entier : seulement des lieux habités ou administratifs (pays, régions, villes), pas une rue homonyme
+        const filtre = monde ? "&featureType=settlement" : "&countrycodes=ci";
+        try {
+          const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1${filtre}&q=${encodeURIComponent(nom)}`;
+          const res = await fetch(url, { headers: { "Accept-Language": "fr" } });
+          if (!res.ok) return null;
+          const data = (await res.json()) as { lat: string; lon: string }[];
+          if (data.length === 0) return null;
+          const lat = parseFloat(data[0].lat);
+          const lng = parseFloat(data[0].lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          return monde || estDansFrontieresCI(lat, lng) ? { lat, lng } : null;
+        } catch {
+          return null;
+        } finally {
+          await pause(1000);
+        }
+      };
+
+      // 1. Recherche en Côte d'Ivoire
+      const introuvablesCI: string[] = [];
+      let placesCI = 0;
       for (const nom of candidats) {
         if (annule) return;
-        if (!nom || /^\d+$/.test(nom) || nom === "—" || nom === "-" || /^total/i.test(nom)) continue;
-        if (trouverLieuCI(nom) || PAYS_DU_MONDE[cleGeo(nom)]) continue;
-        if (demandes.current.has(nom)) continue;
-        demandes.current.add(nom);
-
-        let resultat: { lat: number; lng: number } | null = null;
-        try {
-          const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ci&q=${encodeURIComponent(nom)}`;
-          const res = await fetch(url, { headers: { "Accept-Language": "fr" } });
-          if (res.ok) {
-            const data = (await res.json()) as { lat: string; lon: string }[];
-            if (data.length > 0) {
-              const lat = parseFloat(data[0].lat);
-              const lng = parseFloat(data[0].lon);
-              if (estDansFrontieresCI(lat, lng)) {
-                resultat = { lat, lng };
-              }
-            }
-          }
-        } catch {
-          resultat = null;
+        if (trouverLieuCI(nom)) {
+          placesCI++;
+          continue;
         }
-
-        if (!annule) {
-          setExternes((prev) => ({ ...prev, [nom]: resultat }));
+        if (trouverPays(nom)) continue;
+        const dejaCherche = demandes.current.get(nom);
+        if (dejaCherche !== undefined) {
+          if (dejaCherche) placesCI++;
+          else introuvablesCI.push(nom);
+          continue;
         }
-        await pause(1000);
+        const resultat = await chercher(nom, false);
+        if (annule) return;
+        demandes.current.set(nom, !!resultat);
+        if (resultat) placesCI++;
+        else introuvablesCI.push(nom);
+        setExternes((prev) => ({ ...prev, [nom]: resultat }));
+      }
+
+      // 2. Fichier international (un pays étranger, ou la plupart des lieux absents de Côte d'Ivoire) :
+      //    les lieux restants sont cherchés dans le monde entier (Paris, Dakar, Montréal…)
+      const paysEtranger = candidats.some((nom) => trouverPays(nom) && cleGeo(nom) !== cleGeo("Côte d'Ivoire"));
+      const international = paysEtranger || placesCI < candidats.length / 2;
+      if (!international) return;
+      for (const nom of introuvablesCI) {
+        if (annule) return;
+        if (demandesMonde.current.has(nom)) continue;
+        const resultat = await chercher(nom, true);
+        if (annule) return;
+        demandesMonde.current.add(nom);
+        if (resultat) setExternes((prev) => ({ ...prev, [nom]: resultat }));
       }
     }
 
@@ -553,6 +587,63 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
   const classesPoints = useMemo(() => classerValeurs(points.map((p) => p.totalGlobal)), [points]);
   // Les plus gros d'abord : les petits cercles restent visibles par-dessus
   const pointsDessin = useMemo(() => [...points].sort((a, b) => b.totalGlobal - a.totalGlobal), [points]);
+
+  // Lieux très éloignés (plusieurs continents) : la vue d'ensemble écrase la Côte d'Ivoire, un encadré la montre zoomée
+  const pointsCI = useMemo(() => points.filter((p) => estDansFrontieresCI(p.lat, p.lng)), [points]);
+  const afficherEncadre = useMemo(() => {
+    if (enZones || pointsHorsCI.length === 0 || pointsCI.length < 2) return false;
+    const lats = points.map((p) => p.lat);
+    const lngs = points.map((p) => p.lng);
+    return Math.max(...lats) - Math.min(...lats) > 20 || Math.max(...lngs) - Math.min(...lngs) > 25;
+  }, [enZones, points, pointsCI, pointsHorsCI]);
+  const [imageEncadre, setImageEncadre] = useState<string | null>(null);
+  useEffect(() => {
+    const effacer = () => setImageEncadre(null);
+    window.addEventListener("afterprint", effacer);
+    return () => window.removeEventListener("afterprint", effacer);
+  }, []);
+
+  /** Un lieu en cercle (surface proportionnelle à la valeur), avec infobulle et détail au clic. */
+  const dessinerCercle = (p: (typeof points)[number]) => {
+    if (!leafletReady) return null;
+
+    const r = rayonPoint(p.totalGlobal);
+
+    return (
+      <leafletReady.CircleMarker
+        key={p.nom}
+        center={[p.lat, p.lng]}
+        radius={r}
+        pathOptions={{
+          fillColor: couleurPour(p.totalGlobal, classesPoints),
+          color: "#1e3a8a",
+          weight: 1,
+          fillOpacity: 0.85,
+        }}
+      >
+        <leafletReady.Tooltip direction="top" offset={[0, -r - 2]} opacity={0.95}>
+          <div className="text-xs font-bold font-sans text-slate-900 leading-tight">
+            <span>{p.nom}</span>
+            <span className="block font-black text-blue-600 dark:text-blue-400 mt-0.5">
+              {p.totalGlobal.toLocaleString("fr-FR")}
+            </span>
+          </div>
+        </leafletReady.Tooltip>
+
+        <leafletReady.Popup>
+          <div className="text-xs font-sans space-y-1 p-1">
+            <p className="font-bold text-slate-900 text-sm border-b pb-1">{p.nom}</p>
+            <p className="text-slate-600 pt-1">
+              Valeur :{" "}
+              <strong className="text-blue-600 dark:text-blue-400">
+                {p.totalGlobal.toLocaleString("fr-FR")}
+              </strong>
+            </p>
+          </div>
+        </leafletReady.Popup>
+      </leafletReady.CircleMarker>
+    );
+  };
 
   const centreCI: [number, number] = [7.54, -5.55];
   const zoomCI = 6.8;
@@ -627,9 +718,9 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
   }
 
   /** Avant l'impression, la carte recadrée est figée en image : le PDF montre le cadrage d'origine, tuiles comprises. */
-  const figerPourImpression = async (conteneur: HTMLElement) => {
+  const figerEnImage = (garder: (image: string) => void) => async (conteneur: HTMLElement) => {
     const { canvas } = await capturerCarte(conteneur);
-    setImageImpression(canvas.toDataURL("image/png"));
+    garder(canvas.toDataURL("image/png"));
     // Laisse au navigateur le temps de décoder l'image avant d'ouvrir l'impression
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 50)));
   };
@@ -822,7 +913,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
               crossOrigin="anonymous"
             />
 
-            <leafletReady.AjusterVue points={enZones ? CADRE_CI : points} onPreteAImprimer={figerPourImpression} />
+            <leafletReady.AjusterVue points={enZones ? CADRE_CI : points} onPreteAImprimer={figerEnImage(setImageImpression)} />
 
             {enZones && (
               <leafletReady.GeoJSON
@@ -860,47 +951,42 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
               />
             )}
 
-            {!enZones && pointsDessin.map((p) => {
-              const r = rayonPoint(p.totalGlobal);
-
-              return (
-                <leafletReady.CircleMarker
-                  key={p.nom}
-                  center={[p.lat, p.lng]}
-                  radius={r}
-                  pathOptions={{
-                    fillColor: couleurPour(p.totalGlobal, classesPoints),
-                    color: "#1e3a8a",
-                    weight: 1,
-                    fillOpacity: 0.85,
-                  }}
-                >
-                  <leafletReady.Tooltip direction="top" offset={[0, -r - 2]} opacity={0.95}>
-                    <div className="text-xs font-bold font-sans text-slate-900 leading-tight">
-                      <span>{p.nom}</span>
-                      <span className="block font-black text-blue-600 dark:text-blue-400 mt-0.5">
-                        {p.totalGlobal.toLocaleString("fr-FR")}
-                      </span>
-                    </div>
-                  </leafletReady.Tooltip>
-
-                  <leafletReady.Popup>
-                    <div className="text-xs font-sans space-y-1 p-1">
-                      <p className="font-bold text-slate-900 text-sm border-b pb-1">{p.nom}</p>
-                      <p className="text-slate-600 pt-1">
-                        Valeur :{" "}
-                        <strong className="text-blue-600 dark:text-blue-400">
-                          {p.totalGlobal.toLocaleString("fr-FR")}
-                        </strong>
-                      </p>
-                    </div>
-                  </leafletReady.Popup>
-                </leafletReady.CircleMarker>
-              );
-            })}
+            {!enZones && pointsDessin.map((p) => dessinerCercle(p))}
           </leafletReady.MapContainer>
         )}
       </div>
+
+      {/* Encadré : la Côte d'Ivoire zoomée, quand la carte d'ensemble couvre plusieurs pays éloignés */}
+      {afficherEncadre && leafletReady && (
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            Zoom sur la Côte d&apos;Ivoire ({pointsCI.length} lieux) — les lieux à l&apos;étranger restent sur la carte ci-dessus
+          </p>
+          {imageEncadre && (
+            // eslint-disable-next-line @next/next/no-img-element -- image locale (data:) générée juste avant l'impression
+            <img src={imageEncadre} alt="Zoom sur la Côte d'Ivoire" className="hidden print:block w-full h-auto rounded-lg border border-slate-200" />
+          )}
+          <div className={`cadre-carte-encadre ${imageEncadre ? "print:hidden" : ""} h-56 sm:h-64 w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 relative z-0`}>
+            <leafletReady.MapContainer
+              key={`encadre-${colonneGeo}-${periodeChoisie}`}
+              center={centreCI}
+              zoom={zoomCI}
+              scrollWheelZoom={false}
+              dragging={typeof window !== "undefined" && window.innerWidth > 768}
+              touchZoom={false}
+              className="h-full w-full"
+            >
+              <leafletReady.TileLayer
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                crossOrigin="anonymous"
+              />
+              <leafletReady.AjusterVue points={pointsCI} onPreteAImprimer={figerEnImage(setImageEncadre)} />
+              {pointsDessin.filter((p) => estDansFrontieresCI(p.lat, p.lng)).map((p) => dessinerCercle(p))}
+            </leafletReady.MapContainer>
+          </div>
+        </div>
+      )}
 
       {/* Carte colorée : légende, lecture et valeurs par zone */}
       {enZones && resultatZones && (
