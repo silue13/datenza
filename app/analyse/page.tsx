@@ -940,24 +940,17 @@ Ne mets ni introduction ni conclusion.`;
 
   return (
     <div className="max-w-6xl mx-auto space-y-5 pb-16 text-slate-800 dark:text-slate-100 font-sans">
-      {/* EN-TÊTE EXCLUSIF À L'EXPORT PDF */}
-      <div className="print-only mb-6 pb-3 border-b-2 border-slate-900">
+      {/* EN-TÊTE DU PDF (l'en-tête de l'écran n'est pas imprimé) */}
+      <div className="print-only mb-4 pb-3 border-b-2 border-slate-900">
         <div className="flex justify-between items-end">
           <div>
-            <span className="text-[10px] font-bold tracking-widest uppercase text-blue-700 dark:text-blue-400">
-              DATENZA ANALYTICS PLATFORM · RAPPORT D&apos;AUDIT
-            </span>
-            <h1 className="text-xl font-black text-slate-900 mt-0.5">
-              Synthèse Décisionnelle &amp; Tableau de Bord
-            </h1>
+            <p className="text-xs font-bold text-blue-700">Rapport d&apos;analyse DATENZA</p>
+            <p className="text-xl font-black text-slate-900 mt-0.5">Analyse de « {nettoyerNomAffichage(nomFichier) || "vos données"} »</p>
             <p className="text-xs text-slate-600">
-              Jeu de données : <strong>{nettoyerNomAffichage(nomFichier) || "Données importées"}</strong> ({corps.length.toLocaleString("fr-FR")} lignes)
+              {fmt(corps.length)} lignes et {noms.length} colonnes. Étapes : {ETAPES_ANALYSE.slice(0, 5).map((e, i) => `${i + 1}. ${e.titre}`).join(", ")}.
             </p>
           </div>
-          <div className="text-right text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-            <p>Document généré le {new Date().toLocaleDateString("fr-FR")}</p>
-            <p className="font-bold text-slate-800">Confidentiel Direction</p>
-          </div>
+          <p className="text-right text-[10px] text-slate-500 font-medium">Édition du {new Date().toLocaleDateString("fr-FR")}</p>
         </div>
       </div>
 
@@ -1519,6 +1512,7 @@ Ne mets ni introduction ni conclusion.`;
         numero={6}
         actif={etape === ETAPES_ANALYSE[5].id}
         description="Récupérez votre analyse dans le format qui vous convient."
+        imprimer={false}
         precedente={ETAPES_ANALYSE[4]}
         onChoisir={choisirEtape}
       >

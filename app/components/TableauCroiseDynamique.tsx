@@ -58,6 +58,9 @@ function versNombre(v: Cellule): number | null {
 const selectClasse =
   "w-full sm:w-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs font-semibold focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-200 shadow-xs";
 
+/** Nombre de lignes du tableau croisé imprimées dans le PDF. */
+const LIGNES_IMPRIMEES = 25;
+
 export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }: Props) {
   const estModeComparaison = entetes.includes("Fichier Source");
   const colonnesSansSource = useMemo(() => entetes.filter((h) => h !== "Fichier Source"), [entetes]);
@@ -678,14 +681,14 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
             </thead>
 
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
-              {modalitesLignes.map((lig) => {
+              {modalitesLignes.map((lig, indexLigne) => {
                 const vRef = calculerValeur(grille.get(lig)?.get(colRef));
                 const vCible = calculerValeur(grille.get(lig)?.get(colCible));
                 const ecartLigne = Math.round((vCible - vRef) * 100) / 100;
                 const pctLigne = vRef > 0 ? Math.round(((vCible - vRef) / vRef) * 1000) / 10 : 0;
 
                 return (
-                  <tr key={lig} className="group hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition">
+                  <tr key={lig} className={`group hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition ${indexLigne >= LIGNES_IMPRIMEES ? "print:hidden" : ""}`}>
                     <td className="px-3 py-2.5 sm:px-3.5 sm:py-3 font-sans font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap sticky left-0 z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800/80 shadow-[1px_0_0_0_rgba(226,232,240,1)] dark:shadow-[1px_0_0_0_rgba(51,65,85,1)]">
                       {lig}
                     </td>
@@ -733,6 +736,14 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
                   </tr>
                 );
               })}
+              {/* À l'impression : les premières lignes seulement, le tableau complet est dans l'export Excel */}
+              {modalitesLignes.length > LIGNES_IMPRIMEES && (
+                <tr className="hidden print:table-row">
+                  <td colSpan={999} className="px-3 py-2 font-sans italic text-slate-500">
+                    … et {modalitesLignes.length - LIGNES_IMPRIMEES} autres lignes (tableau complet dans le classeur Excel)
+                  </td>
+                </tr>
+              )}
             </tbody>
 
             <tfoot>

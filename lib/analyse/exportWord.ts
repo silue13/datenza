@@ -22,6 +22,7 @@ import {
   WidthType,
 } from "docx";
 import type { analyserColonnes } from "./analyse";
+import { ETAPES_RAPPORT, titreEtape } from "./etapes";
 import type { Cellule } from "./utils";
 import { formaterP } from "./inference";
 import {
@@ -88,6 +89,7 @@ const titre1 = (texte: string) => new Paragraph({ text: texte, heading: HeadingL
 const titre2 = (texte: string) => new Paragraph({ text: texte, heading: HeadingLevel.HEADING_2, spacing: { before: 240, after: 120 } });
 const texte = (t: string, options: { italique?: boolean; couleur?: string; gras?: boolean } = {}) =>
   new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: t, italics: options.italique, color: options.couleur, bold: options.gras })] });
+const sousTitre = (t: string) => new Paragraph({ spacing: { before: 180, after: 80 }, children: [new TextRun({ text: t, bold: true, color: "0F172A" })] });
 const puce = (t: string) => new Paragraph({ text: t, bullet: { level: 0 }, spacing: { after: 80 } });
 
 function tableau(entetes: string[], lignes: (string | { texte: string; couleur?: string; gras?: boolean })[][], largeurs?: number[]): Table {
@@ -122,31 +124,42 @@ const espace = () => new Paragraph({ text: "", spacing: { after: 120 } });
 // Sections
 // ---------------------------------------------------------------------------
 
-function sectionPerimetre(d: DonneesRapportWord, T: (t: string) => Paragraph) {
+const LIBELLES_NATURE: Record<string, string> = { numerique: "Nombre", categorielle: "Catégorie", date: "Date", booleen: "Oui / non", identifiant: "Identifiant", texte: "Texte" };
+
+/** Étape 1 : état du fichier, puis une ligne par colonne (nature et remplissage). */
+function etapeDonnees(d: DonneesRapportWord) {
   const st = d.analyse.statistiques;
   const noms = Object.keys(st).filter((n) => n !== "Fichier Source");
   const cellules = d.analyse.nbLignes * noms.length;
   const manquants = noms.reduce((s, n) => s + st[n].nbVides, 0);
   const completude = cellules ? (100 * (cellules - manquants)) / cellules : 100;
   return [
-    T("Périmètre et qualité des données"),
-    texte(`${d.analyse.nbLignes.toLocaleString("fr-FR")} lignes et ${noms.length} colonnes analysées. Complétude : ${pct(completude)}${manquants ? ` (${manquants.toLocaleString("fr-FR")} valeur(s) manquante(s))` : " (aucune valeur manquante)"}.`),
+    texte(`${d.analyse.nbLignes.toLocaleString("fr-FR")} lignes et ${noms.length} colonnes analysées. Remplissage : ${pct(completude)}${manquants ? ` (${manquants.toLocaleString("fr-FR")} valeur(s) manquante(s))` : " (aucune valeur manquante)"}.`),
+    tableau(
+      ["Colonne", "Nature", "Remplissage"],
+      noms.slice(0, 30).map((n) => [{ texte: n, gras: true }, LIBELLES_NATURE[st[n].type] ?? st[n].type, pct(st[n].tauxRemplissage)]),
+      [50, 25, 25]
+    ),
   ];
 }
 
-function sectionSynthese(d: DonneesRapportWord, T: (t: string) => Paragraph) {
-  const blocs = d.rapport.filter((b) => b.type !== "intro" && b.type !== "qualite" && !b.texte.includes("Fichier Source"));
-  if (!blocs.length) return [];
-  return [T("Synthèse"), ...blocs.map((b) => puce(b.texte))];
+/**
+ * Étape 2 : les faits marquants. Les chiffres détaillés par colonne, les corrélations et les tests ont leurs
+ * tableaux à l'étape 3 : on ne les répète pas ici.
+ */
+function etapeSynthese(d: DonneesRapportWord) {
+  const exclus = new Set(["intro", "qualite", "numerique", "correlation", "test"]);
+  const blocs = d.rapport.filter((b) => !exclus.has(b.type) && !b.texte.includes("Fichier Source"));
+  return blocs.map((b) => puce(b.texte));
 }
 
-function sectionIndicateurs(d: DonneesRapportWord, T: (t: string) => Paragraph) {
+function partieIndicateurs(d: DonneesRapportWord) {
   const st = d.analyse.statistiques;
   const num = Object.keys(st).filter((n) => st[n].type === "numerique" && n !== "Fichier Source").slice(0, 15);
   if (!num.length) return [];
   type S = { n: number; moyenne: number | null; mediane: number | null; ecartType: number | null; min: number | null; max: number | null };
   return [
-    T("Indicateurs chiffrés"),
+    titre2("Indicateurs chiffrés"),
     tableau(
       ["Colonne", "Valeurs", "Moyenne", "Médiane", "Écart-type", "Minimum", "Maximum"],
       num.map((n) => {
@@ -158,7 +171,7 @@ function sectionIndicateurs(d: DonneesRapportWord, T: (t: string) => Paragraph) 
   ];
 }
 
-function sectionMetier(d: DonneesRapportWord, T: (t: string) => Paragraph) {
+function partieMetier(d: DonneesRapportWord) {
   const det = detecterColonnesMetier(d.analyse.statistiques, (d.analyse.mesures ?? []).map((m) => m.colonne));
   const blocs: (Paragraph | Table)[] = [];
   const { entetes, corps } = d;
@@ -166,7 +179,7 @@ function sectionMetier(d: DonneesRapportWord, T: (t: string) => Paragraph) {
   if (det.dimensions[0] && det.mesure) {
     const r = analyserPareto(entetes, corps, det.dimensions[0], det.mesure);
     if (r.ok) {
-      blocs.push(titre2(`Concentration (Pareto / ABC) : ${det.mesure} par ${det.dimensions[0]}`), texte(phrasePareto(r.valeur, det.dimensions[0], det.mesure)));
+      blocs.push(sousTitre(`Concentration (Pareto / ABC) : ${det.mesure} par ${det.dimensions[0]}`), texte(phrasePareto(r.valeur, det.dimensions[0], det.mesure)));
       blocs.push(
         tableau(
           ["Classe", "Éléments", "Part du total", "Lecture"],
@@ -185,7 +198,7 @@ function sectionMetier(d: DonneesRapportWord, T: (t: string) => Paragraph) {
     const r = analyserEvolution(entetes, corps, det.date, det.mesure, det.explicative ?? undefined);
     const phrase = r.ok ? phraseEvolution(r.valeur, det.mesure) : null;
     if (r.ok && phrase) {
-      blocs.push(titre2(`Évolution : ${det.mesure}`), texte(phrase));
+      blocs.push(sousTitre(`Évolution : ${det.mesure}`), texte(phrase));
       if (r.valeur.incomplete) blocs.push(texte(`${r.valeur.periode} semble inachevé : la comparaison sous-estime probablement cette période.`, { italique: true, couleur: "B45309" }));
     }
   }
@@ -193,7 +206,7 @@ function sectionMetier(d: DonneesRapportWord, T: (t: string) => Paragraph) {
     const r = analyserRFM(entetes, corps, det.client, det.date, det.mesure);
     if (r.ok) {
       blocs.push(
-        titre2("Segments clients (RFM)"),
+        sousTitre("Segments clients (RFM)"),
         texte(`${r.valeur.clients.length} clients notés sur la récence, la fréquence et le montant de leurs achats, par rapport au dernier achat du fichier (${r.valeur.dateReference}).`),
         tableau(
           ["Segment", "Clients", "Part du montant", "Action conseillée"],
@@ -204,17 +217,17 @@ function sectionMetier(d: DonneesRapportWord, T: (t: string) => Paragraph) {
     }
     const c = analyserCohortes(entetes, corps, det.client, det.date);
     const pc = c.ok ? phraseCohortes(c.valeur) : null;
-    if (pc) blocs.push(titre2("Fidélité des clients (cohortes)"), texte(pc));
+    if (pc) blocs.push(sousTitre("Fidélité des clients (cohortes)"), texte(pc));
   }
-  return blocs.length ? [T("Analyses métier"), ...blocs] : [];
+  return blocs.length ? [titre2("Analyses métier"), ...blocs] : [];
 }
 
-function sectionTests(d: DonneesRapportWord, T: (t: string) => Paragraph) {
+function partieTests(d: DonneesRapportWord) {
   const tests = trierTests(d.analyse.tests ?? []);
   if (!tests.length) return [];
   const demontres = tests.filter((t) => verdictTest(t) === "demontre");
   return [
-    T("Tests statistiques"),
+    titre2("Tests statistiques"),
     texte("Ces tests indiquent si un écart ou un lien observé dépasse ce que le hasard produit."),
     tableau(
       ["Question testée", "Verdict", "Preuve"],
@@ -225,19 +238,19 @@ function sectionTests(d: DonneesRapportWord, T: (t: string) => Paragraph) {
       [34, 16, 50]
     ),
     espace(),
-    ...(demontres.length ? [titre2("Ce qui est démontré"), ...demontres.slice(0, 5).map((t) => puce(interpreterTest(t)))] : [texte("Aucun écart ni lien n'est démontré : les différences visibles peuvent venir du hasard.")]),
+    ...(demontres.length ? [sousTitre("Ce qui est démontré"), ...demontres.slice(0, 5).map((t) => puce(interpreterTest(t)))] : [texte("Aucun écart ni lien n'est démontré : les différences visibles peuvent venir du hasard.")]),
     texte(AVERTISSEMENT_TESTS.fr, { italique: true, couleur: GRIS }),
   ];
 }
 
-function sectionCorrelations(d: DonneesRapportWord, T: (t: string) => Paragraph) {
+function partieCorrelations(d: DonneesRapportWord) {
   const corr = [...(d.analyse.correlations ?? [])]
     .filter((c) => c.colonneA !== "Fichier Source" && c.colonneB !== "Fichier Source" && Math.abs(c.coefficient) >= 0.3)
     .sort((a, b) => Math.abs(b.coefficient) - Math.abs(a.coefficient))
     .slice(0, 10);
   if (!corr.length) return [];
   return [
-    T("Corrélations"),
+    titre2("Corrélations"),
     tableau(
       ["Variables", "r", "p-valeur", "Lecture"],
       corr.map((c) => [
@@ -252,28 +265,41 @@ function sectionCorrelations(d: DonneesRapportWord, T: (t: string) => Paragraph)
   ];
 }
 
-function sectionGraphiques(images: ImageRapport[], T: (t: string) => Paragraph) {
+/** Étape 4 : les graphiques deux par deux, chacun avec son titre et sa lecture. */
+function etapeGraphiques(images: ImageRapport[]) {
   if (!images.length) return [];
-  const LARGEUR_MAX = 600;
+  const LARGEUR_IMAGE = 290; // pixels : deux images côte à côte dans la largeur de la page
+  const sansBord = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+  const cellule = (img?: ImageRapport) =>
+    new TableCell({
+      width: { size: LARGEUR_UTILE / 2, type: WidthType.DXA },
+      margins: { top: 80, bottom: 160, left: 80, right: 80 },
+      children: img
+        ? [
+            new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: img.titre, bold: true, color: BLEU, size: 19 })] }),
+            new Paragraph({
+              children: [new ImageRun({ type: "png", data: img.png, transformation: { width: LARGEUR_IMAGE, height: Math.round((LARGEUR_IMAGE * img.hauteur) / img.largeur) } })],
+            }),
+            ...(img.commentaire ? [new Paragraph({ spacing: { before: 60 }, children: [new TextRun({ text: img.commentaire, color: "334155", size: 17 })] })] : []),
+          ]
+        : [new Paragraph("")],
+    });
+  const lignes: TableRow[] = [];
+  for (let i = 0; i < images.length; i += 2) lignes.push(new TableRow({ cantSplit: true, children: [cellule(images[i]), cellule(images[i + 1])] }));
   return [
-    T("Graphiques"),
-    ...images.flatMap((img) => {
-      const ratio = img.hauteur / img.largeur;
-      return [
-        titre2(img.titre),
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          children: [new ImageRun({ type: "png", data: img.png, transformation: { width: LARGEUR_MAX, height: Math.round(LARGEUR_MAX * ratio) } })],
-        }),
-        ...(img.commentaire ? [texte(img.commentaire, { couleur: "334155" })] : []),
-      ];
+    new Table({
+      width: { size: LARGEUR_UTILE, type: WidthType.DXA },
+      columnWidths: [LARGEUR_UTILE / 2, LARGEUR_UTILE / 2],
+      layout: TableLayoutType.FIXED,
+      borders: { top: sansBord, bottom: sansBord, left: sansBord, right: sansBord, insideHorizontal: sansBord, insideVertical: sansBord },
+      rows: lignes,
     }),
   ];
 }
 
 function sectionMethode() {
   return [
-    titre1("Note de méthode"),
+    titre1("Annexe : note de méthode"),
     puce("Moyennes, sommes et répartitions calculées sur l'ensemble des lignes importées, après filtres éventuels."),
     puce("Comparaison de deux groupes : test t de Welch ; trois groupes ou plus : ANOVA de Welch ; lien entre deux catégories : test du khi-deux. Les p-valeurs sont corrigées par la méthode de Holm, plusieurs tests étant menés en même temps ; un résultat est dit démontré si la p-valeur corrigée est inférieure à 0,05."),
     puce("Taille d'effet : d de Cohen (deux groupes), η² ou part de la variation expliquée (plusieurs groupes), V de Cramér (catégories)."),
@@ -287,9 +313,15 @@ function sectionMethode() {
 export function construireRapportWord(d: DonneesRapportWord): Document {
   const date = (d.date ?? new Date()).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
   const nom = d.nomProjet.replace(/\.[^.]+$/, "");
-  // Sections numérotées dans l'ordre où elles apparaissent : une section absente ne laisse pas de trou
-  let numero = 0;
-  const T = (t: string) => titre1(`${++numero}. ${t}`);
+  // Mêmes étapes que la page Analyse ; une étape sans contenu n'apparaît pas (sa numérotation reste celle de l'application)
+  const etapes: { id: Parameters<typeof titreEtape>[0]; contenu: (Paragraph | Table)[] }[] = [
+    { id: "donnees", contenu: etapeDonnees(d) },
+    { id: "synthese", contenu: etapeSynthese(d) },
+    { id: "statistiques", contenu: [...partieIndicateurs(d), ...partieCorrelations(d), ...partieTests(d)] },
+    { id: "graphiques", contenu: etapeGraphiques(d.images ?? []) },
+    { id: "approfondir", contenu: partieMetier(d) },
+  ];
+  const presentes = etapes.filter((e) => e.contenu.length > 0);
   return new Document({
     creator: "DATENZA",
     title: `Rapport d'analyse — ${nom}`,
@@ -313,17 +345,20 @@ export function construireRapportWord(d: DonneesRapportWord): Document {
           }),
         },
         children: [
-          new Paragraph({ spacing: { before: 2400, after: 120 }, children: [new TextRun({ text: "RAPPORT D'ANALYSE", bold: true, color: BLEU, size: 22 })] }),
+          new Paragraph({ spacing: { before: 2400, after: 120 }, children: [new TextRun({ text: "Rapport d'analyse", bold: true, color: BLEU, size: 24 })] }),
           new Paragraph({ spacing: { after: 240 }, children: [new TextRun({ text: nom, bold: true, size: 52, color: "0F172A" })] }),
-          new Paragraph({ children: [new TextRun({ text: `${date} · généré avec DATENZA`, color: GRIS })] }),
+          new Paragraph({ spacing: { after: 600 }, children: [new TextRun({ text: `${date}, généré avec DATENZA`, color: GRIS })] }),
+          // Sommaire : les étapes présentes, avec ce qu'elles contiennent
+          new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: "Contenu", bold: true, color: "0F172A" })] }),
+          ...presentes.map((e) => {
+            const etape = ETAPES_RAPPORT.find((x) => x.id === e.id)!;
+            return new Paragraph({
+              spacing: { after: 60 },
+              children: [new TextRun({ text: `${titreEtape(e.id)}  `, bold: true, color: BLEU }), new TextRun({ text: etape.resume, color: GRIS })],
+            });
+          }),
           new Paragraph({ text: "", pageBreakBefore: true }),
-          ...sectionPerimetre(d, T),
-          ...sectionSynthese(d, T),
-          ...sectionIndicateurs(d, T),
-          ...sectionMetier(d, T),
-          ...sectionTests(d, T),
-          ...sectionCorrelations(d, T),
-          ...sectionGraphiques(d.images ?? [], T),
+          ...presentes.flatMap((e) => [titre1(titreEtape(e.id)), ...e.contenu]),
           ...sectionMethode(),
         ],
       },

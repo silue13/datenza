@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { titreEtape } from "./etapes";
 import { type Cellule, type StatsNumeriques, parseNombre, estValeurVide, estColonneIdentifiant, estColonneTemporelle } from "./utils";
 import type { analyserColonnes } from "./analyse";
 
@@ -55,7 +56,7 @@ export async function exporterExcelExecutive(
   workbook.created = new Date();
 
   const aUneSource = entetes[0] === "Fichier Source";
-  const wsData = workbook.addWorksheet("Données Auditées", {
+  const wsData = workbook.addWorksheet(titreEtape("donnees"), {
     views: [{ state: "frozen", xSplit: aUneSource ? 1 : 0, ySplit: 1, showGridLines: true }],
   });
 
@@ -162,16 +163,40 @@ export async function exporterExcelExecutive(
     column.width = Math.min(max + 4, 45);
   });
 
-  // ... [Conserver les onglets 2, 3, 4 et le téléchargement du blob]
-
   // =========================================================================
-  // ONGLET 2 : PROFILING DES VARIABLES
+  // ÉTAPE 2 : SYNTHÈSE (les feuilles de l'étape 3 détaillent colonnes, corrélations et tests)
   // =========================================================================
-  if (analyse && analyse.statistiques) {
-    const wsStats = workbook.addWorksheet("Profiling des Variables", {
+  const LIBELLES_FAIT: Record<string, string> = {
+    intro: "Périmètre", qualite: "Qualité", mesure: "Chiffre clé", categorie: "Répartition", anomalie: "Point de vigilance",
+  };
+  const faits = (rapport ?? []).filter((b) => !b.texte.includes("Fichier Source") && !["numerique", "correlation", "test"].includes(b.type));
+  if (faits.length > 0) {
+    const wsRap = workbook.addWorksheet(titreEtape("synthese"), {
       views: [{ state: "frozen", ySplit: 1, showGridLines: true }],
     });
-    wsStats.addRow(["Variable", "Type", "Complétude", "Détail / Statistiques"]);
+    wsRap.addRow(["Nature", "Constat"]);
+    styliserEnTete(wsRap);
+
+    faits.forEach((bloc, i: number) => {
+      const row = wsRap.addRow([LIBELLES_FAIT[bloc.type] ?? "Constat", bloc.texte]);
+      zebrerLigne(row, i);
+      row.getCell(1).alignment = { vertical: "top" };
+      row.getCell(1).font = { bold: true, color: { argb: "FF1D4ED8" } };
+      row.getCell(2).alignment = { wrapText: true, vertical: "top" };
+    });
+
+    wsRap.getColumn(1).width = 20;
+    wsRap.getColumn(2).width = 100;
+  }
+
+  // =========================================================================
+  // ÉTAPE 3 : STATISTIQUES (colonnes, corrélations, tests, groupes)
+  // =========================================================================
+  if (analyse && analyse.statistiques) {
+    const wsStats = workbook.addWorksheet(`${titreEtape("statistiques").split(".")[0]}. Colonnes`, {
+      views: [{ state: "frozen", ySplit: 1, showGridLines: true }],
+    });
+    wsStats.addRow(["Colonne", "Nature", "Remplissage", "Détail"]);
     styliserEnTete(wsStats);
 
     Object.entries(analyse.statistiques).forEach(([nomCol, info], i) => {
@@ -189,26 +214,26 @@ export async function exporterExcelExecutive(
         const s = num;
         const nf = (x: number | null | undefined) => (x === null || x === undefined ? "-" : x.toLocaleString("fr-FR"));
         // Additionner un taux, un ratio ou une taille moyenne n'a pas de sens : pas de total pour ces colonnes
-        const total = operationPour(nomCol) === "somme" ? `Total: ${nf(s.somme)} | ` : "";
-        detail = `${total}Moy: ${nf(s.moyenne)} | Médiane: ${nf(s.mediane)} | Écart-type: ${nf(s.ecartType)} | Min: ${nf(s.min)} | Max: ${nf(s.max)}${s.atypiques ? ` | Atypiques: ${s.atypiques}` : ""}`;
+        const total = operationPour(nomCol) === "somme" ? `total ${nf(s.somme)}, ` : "";
+        detail = `${total}moyenne ${nf(s.moyenne)}, médiane ${nf(s.mediane)}, écart-type ${nf(s.ecartType)}, de ${nf(s.min)} à ${nf(s.max)}${s.atypiques ? `, ${s.atypiques} valeur(s) atypique(s)` : ""}`;
       } else if (info.type === "categorielle" && cat.topValeurs && cat.topValeurs.length > 0) {
-        detail = `Top: ${cat.topValeurs[0].valeur} (${cat.topValeurs[0].pourcentage}%) | Distincts: ${cat.nbCategoriesDistinctes}`;
+        detail = `${cat.nbCategoriesDistinctes} valeurs différentes, la plus fréquente : ${cat.topValeurs[0].valeur} (${cat.topValeurs[0].pourcentage} %)`;
       } else if (info.type === "identifiant" && stats) {
-        detail = `Unicité: ${ident.unicite}% | Distincts: ${ident.distincts}`;
+        detail = `${ident.distincts} valeurs différentes (${ident.unicite} % uniques)`;
       } else if (info.type === "date" && stats) {
-        detail = `De: ${dates.min?.slice(0, 10)} à ${dates.max?.slice(0, 10)}`;
+        detail = `du ${dates.min?.slice(0, 10)} au ${dates.max?.slice(0, 10)}`;
       }
 
       const row = wsStats.addRow([
         nomCol,
-        info.type.toUpperCase(),
+        ({ numerique: "Nombre", categorielle: "Catégorie", date: "Date", booleen: "Oui / non", identifiant: "Identifiant", texte: "Texte" } as Record<string, string>)[info.type] ?? info.type,
         info.tauxRemplissage / 100,
         detail,
       ]);
 
       zebrerLigne(row, i);
       row.getCell(1).font = { bold: true, color: { argb: "FF0F172A" } };
-      row.getCell(3).numFmt = "0.00%";
+      row.getCell(3).numFmt = "0%";
       row.getCell(3).alignment = { horizontal: "center" };
     });
 
@@ -219,13 +244,13 @@ export async function exporterExcelExecutive(
   }
 
   // =========================================================================
-  // ONGLET 3 : CORRÉLATIONS
+  // Étape 3 : corrélations
   // =========================================================================
   if (analyse && analyse.correlations && analyse.correlations.length > 0) {
-    const wsCorr = workbook.addWorksheet("Corrélations", {
+    const wsCorr = workbook.addWorksheet(`${titreEtape("statistiques").split(".")[0]}. Corrélations`, {
       views: [{ state: "frozen", ySplit: 1, showGridLines: true }],
     });
-    wsCorr.addRow(["Variable A", "Variable B", "Coefficient (r)", "Diagnostic / Impact", "p-valeur (corrigée)", "Significative"]);
+    wsCorr.addRow(["Colonne A", "Colonne B", "Coefficient (r)", "Lecture", "p-valeur (corrigée)", "Significative"]);
     styliserEnTete(wsCorr);
 
     [...analyse.correlations]
@@ -265,11 +290,11 @@ export async function exporterExcelExecutive(
   }
 
   // =========================================================================
-  // ONGLETS 3 bis : TESTS STATISTIQUES ET GROUPES TESTÉS
+  // Étape 3 : tests statistiques et groupes testés
   // =========================================================================
   const tests: TestStatistique[] = trierTests(analyse?.tests ?? []);
   if (tests.length > 0) {
-    const wsTests = workbook.addWorksheet("Tests statistiques", {
+    const wsTests = workbook.addWorksheet(`${titreEtape("statistiques").split(".")[0]}. Tests`, {
       views: [{ state: "frozen", ySplit: 1, showGridLines: true }],
     });
     wsTests.addRow([
@@ -305,7 +330,7 @@ export async function exporterExcelExecutive(
 
     const comparaisons = tests.filter((t) => t.type === "comparaison");
     if (comparaisons.length > 0) {
-      const wsGroupes = workbook.addWorksheet("Groupes testés", {
+      const wsGroupes = workbook.addWorksheet(`${titreEtape("statistiques").split(".")[0]}. Groupes testés`, {
         views: [{ state: "frozen", ySplit: 1, showGridLines: true }],
       });
       wsGroupes.addRow([
@@ -326,31 +351,6 @@ export async function exporterExcelExecutive(
       }
       [22, 20, 22, 9, 13, 13, 13, 13, 13, 16, 16, 16].forEach((w, j) => (wsGroupes.getColumn(j + 1).width = w));
     }
-  }
-
-  // =========================================================================
-  // ONGLET 4 : SYNTHÈSE EXÉCUTIVE
-  // =========================================================================
-  if (rapport && rapport.length > 0) {
-    const wsRap = workbook.addWorksheet("Synthèse Exécutive", {
-      views: [{ state: "frozen", ySplit: 1, showGridLines: true }],
-    });
-    wsRap.addRow(["Catégorie", "Constat Métier"]);
-    styliserEnTete(wsRap);
-
-    rapport.forEach((bloc, i: number) => {
-      if (bloc.texte.includes("Fichier Source")) return;
-
-      const row = wsRap.addRow([bloc.type.toUpperCase(), bloc.texte]);
-      zebrerLigne(row, i);
-
-      row.getCell(1).alignment = { horizontal: "center", vertical: "top" };
-      row.getCell(1).font = { bold: true, color: { argb: "FF2563EB" } };
-      row.getCell(2).alignment = { wrapText: true, vertical: "top" };
-    });
-
-    wsRap.getColumn(1).width = 20;
-    wsRap.getColumn(2).width = 100;
   }
 
   // =========================================================================

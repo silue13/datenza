@@ -6,21 +6,9 @@
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
-export interface Etape {
-  id: string;
-  titre: string;
-  /** Ce qu'on fait à cette étape, en quelques mots (sous le titre, dans le rail). */
-  resume: string;
-}
+import { ETAPES_ANALYSE, type Etape } from "../../lib/analyse/etapes";
 
-export const ETAPES_ANALYSE: Etape[] = [
-  { id: "donnees", titre: "Données", resume: "Vérifier et préparer" },
-  { id: "synthese", titre: "Synthèse", resume: "L'essentiel" },
-  { id: "statistiques", titre: "Statistiques", resume: "Colonnes, liens, tests" },
-  { id: "graphiques", titre: "Graphiques", resume: "Visualiser, cartographier" },
-  { id: "approfondir", titre: "Approfondir", resume: "Prévisions, croisements" },
-  { id: "rapport", titre: "Rapport", resume: "Exporter" },
-];
+export { ETAPES_ANALYSE, type Etape };
 
 export function RailEtapes({
   etapes,
@@ -117,6 +105,7 @@ export function PanneauEtape({
   precedente,
   suivante,
   onChoisir,
+  imprimer = true,
   children,
 }: {
   etape: Etape;
@@ -126,6 +115,8 @@ export function PanneauEtape({
   precedente?: Etape;
   suivante?: Etape;
   onChoisir: (id: string) => void;
+  /** Faux : l'étape n'apparaît pas dans le PDF (ex. : l'étape des exports elle-même). */
+  imprimer?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -133,16 +124,17 @@ export function PanneauEtape({
       role="tabpanel"
       id={`etape-${etape.id}`}
       aria-labelledby={`onglet-${etape.id}`}
-      className={`${actif ? "" : "hidden"} print:block space-y-4 sm:space-y-5 print:break-before-page`}
+      className={`${actif ? "" : "hidden"} ${imprimer ? "print:block" : "print:hidden"} space-y-4 sm:space-y-5 print:space-y-3 print:pt-4`}
     >
-      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+      {/* Pas de <header> : la feuille d'impression masque les en-têtes, et ce titre doit figurer dans le PDF */}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <div>
           <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white">
             <span className="text-blue-600 dark:text-blue-400 tabular-nums">{numero}.</span> {etape.titre}
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl">{description}</p>
         </div>
-      </header>
+      </div>
 
       {children}
 
