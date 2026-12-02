@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import BoutonInstallerApp from "./components/BoutonInstallerApp";
 import GuideUtilisation from "./components/GuideUtilisation";
 import BandeauSource from "./components/BandeauSource";
+import TitreEtape from "./components/TitreEtape";
 import { analyserAdresse, type SourceDistante } from "../lib/import/source";
 import { telechargerSource } from "../lib/import/telechargement";
 import {
@@ -698,18 +699,6 @@ export default function HomePage() {
         </section>
       </div>
       )}
-    </div>
-  );
-}
-
-/** Titre numéroté d'une étape de la page d'accueil (même présentation que les étapes de la page Analyse). */
-function TitreEtape({ id, numero, titre, detail }: { id: string; numero: number; titre: string; detail?: string }) {
-  return (
-    <div className="min-w-0">
-      <h2 id={id} className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-        <span className="text-blue-600 dark:text-blue-400 tabular-nums">{numero}.</span> {titre}
-      </h2>
-      {detail && <p className="text-xs text-slate-500 dark:text-slate-400">{detail}</p>}
     </div>
   );
 }

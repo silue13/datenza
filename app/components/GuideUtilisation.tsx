@@ -155,10 +155,10 @@ const REFERENTIEL_DATENZA: ModuleGuide[] = [
   },
   {
     id: "fusion",
-    nomMenu: "Fusion",
+    nomMenu: "Fusion et comparaison",
     route: "/fusion",
     badge: "Phase 4 · Consolidation Multi-Bases",
-    titre: "Rapprochement & Analyse Comparative",
+    titre: "Fusion et comparaison de fichiers",
     finaliteMetier:
       "Harmoniser plusieurs fichiers d'origines ou de millésimes distincts (ex. RGPH 2014 vs 2021) pour quantifier l'évolution des indicateurs par rapport à un étalon.",
     icone: Layers,
