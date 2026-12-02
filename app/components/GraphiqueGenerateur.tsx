@@ -55,7 +55,7 @@ import { operationPour, estPseudoMesure } from "../../lib/analyse/mesures";
 import type { ConditionFiltre } from "../../lib/analyse/filtres";
 import { useData, type GraphiqueEpingle, type TypeGraphique } from "../context/DataContext";
 import { lireFournisseur } from "../../lib/prefs";
-import { appelerIA } from "../../lib/ia/appelIA";
+import { appelerIAEnFlux } from "../../lib/ia/appelIA";
 
 type Agregation = AgregationGraphique;
 
@@ -1626,23 +1626,17 @@ N'invente aucun chiffre, aucune cause et aucun contexte absents des données ; n
 
       const moteurPref = typeof window !== "undefined" ? lireFournisseur() : "auto";
 
-      const rep = await appelerIA({
+      // Le texte s'affiche au fur et à mesure qu'il arrive
+      const data = await appelerIAEnFlux(
+        {
           question,
           contexte: contexteUltraCourt,
           fournisseur: moteurPref || "auto",
           langueConversation: "fr",
           langueApp: "fr",
-        });
-
-      const data = (await rep.json().catch(() => ({}))) as {
-        reponse?: string;
-        fournisseur?: string;
-        error?: string;
-      };
-
-      if (!rep.ok || !data.reponse) {
-        throw new Error(data.error || `Erreur (${rep.status})`);
-      }
+        },
+        (texteRecu) => setSyntheseDecisionnelle(texteRecu),
+      );
 
       setSyntheseDecisionnelle(data.reponse);
     } catch (err) {

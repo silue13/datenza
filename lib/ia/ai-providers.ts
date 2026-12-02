@@ -1,6 +1,7 @@
 // lib/ia/ai-providers.ts
 import type { MessagesIA } from "./prompts";
 import { normaliserHistorique } from "./prompts";
+import { lireDonneesSSE, texteDuMorceau } from "./flux";
 
 export type Fournisseur = "gemini" | "groq" | "mistral" | "openrouter";
 export const FOURNISSEURS: Fournisseur[] = ["gemini", "groq", "mistral", "openrouter"];
@@ -37,44 +38,54 @@ interface ReponseFournisseur {
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/**
- * @param echeance Instant (Date.now()) au-delà duquel il ne faut plus rien tenter : évite que la fonction
- * serveur soit coupée en pleine attente quand plusieurs fournisseurs échouent à la suite.
- */
-export async function appelerFournisseur(nom: Fournisseur, m: MessagesIA, echeance?: number): Promise<string> {
+/** Adresse, en-têtes et corps de la requête envoyée au fournisseur (réponse complète ou au fil de l'eau). */
+function preparerRequete(nom: Fournisseur, m: MessagesIA, enFlux: boolean): { url: string; headers: Record<string, string>; payload: unknown } {
   const apiKey = cle(nom);
   if (!apiKey) throw new Error("clé API absente");
   const cfg = IA_CONFIG[nom];
   const historique = normaliserHistorique(m.historique);
-
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  let payload: unknown;
 
   if (nom === "gemini") {
     headers["x-goog-api-key"] = apiKey; // en en-tête plutôt que dans l'URL (évite les clés dans les logs)
-    payload = {
-      systemInstruction: { parts: [{ text: m.systeme }] },
-      contents: [
-        ...historique.map((h) => ({ role: h.role === "assistant" ? "model" : "user", parts: [{ text: h.content }] })),
-        { role: "user", parts: [{ text: m.courant }] },
-      ],
-      generationConfig: { maxOutputTokens: 2500, temperature: 0.2 },
+    return {
+      url: enFlux ? cfg.url.replace(/:generateContent$/, ":streamGenerateContent?alt=sse") : cfg.url,
+      headers,
+      payload: {
+        systemInstruction: { parts: [{ text: m.systeme }] },
+        contents: [
+          ...historique.map((h) => ({ role: h.role === "assistant" ? "model" : "user", parts: [{ text: h.content }] })),
+          { role: "user", parts: [{ text: m.courant }] },
+        ],
+        generationConfig: { maxOutputTokens: 2500, temperature: 0.2 },
+      },
     };
-  } else {
-    headers.Authorization = `Bearer ${apiKey}`;
-    payload = {
+  }
+  headers.Authorization = `Bearer ${apiKey}`;
+  if (nom === "openrouter") headers["X-Title"] = "DATENZA";
+  return {
+    url: cfg.url,
+    headers,
+    payload: {
       model: cfg.modele,
-      messages: [
-        { role: "system", content: m.systeme },
-        ...historique,
-        { role: "user", content: m.courant },
-      ],
+      messages: [{ role: "system", content: m.systeme }, ...historique, { role: "user", content: m.courant }],
       temperature: 0.2,
       max_tokens: 2500,
-    };
-    if (nom === "openrouter") headers["X-Title"] = "DATENZA";
-  }
+      ...(enFlux ? { stream: true } : {}),
+    },
+  };
+}
 
+/**
+ * Envoie la requête, avec une nouvelle tentative sur les erreurs temporaires (429, 5xx).
+ */
+async function envoyer(
+  nom: Fournisseur,
+  m: MessagesIA,
+  enFlux: boolean,
+  echeance: number | undefined,
+): Promise<Response> {
+  const { url, headers, payload } = preparerRequete(nom, m, enFlux);
   let rep: Response | null = null;
   for (let tentative = 0; tentative < 2; tentative++) {
     const restant = echeance ? echeance - Date.now() : 20000;
@@ -82,31 +93,60 @@ export async function appelerFournisseur(nom: Fournisseur, m: MessagesIA, echean
       if (rep) break;
       throw new Error("délai global dépassé");
     }
-    rep = await fetch(cfg.url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(Math.min(20000, restant)),
-    });
+    // Réponse complète : 20 s au plus en tout. Au fil de l'eau : 20 s pour que le fournisseur commence à répondre,
+    // puis la lecture peut durer jusqu'à l'échéance globale (le minuteur des 20 s est levé dès la réponse reçue).
+    const attente = new AbortController();
+    const minuteur = setTimeout(() => attente.abort(new Error("le fournisseur ne répond pas")), Math.min(20000, restant));
+    const signal = enFlux ? AbortSignal.any([AbortSignal.timeout(restant), attente.signal]) : AbortSignal.timeout(Math.min(20000, restant));
+    try {
+      rep = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload), signal });
+    } finally {
+      clearTimeout(minuteur);
+    }
     if (rep.ok) break;
     if (!(rep.status === 429 || rep.status >= 500)) break; // erreurs temporaires seulement
     await pause(800 * (tentative + 1));
   }
+  return rep!;
+}
 
-  const texte = await rep!.text();
+async function erreurHttp(rep: Response): Promise<Error> {
+  const texte = await rep.text().catch(() => "");
   let json: ReponseFournisseur | null = null;
   try { json = JSON.parse(texte); } catch {}
+  const msg = String((typeof json?.error === "string" ? json.error : json?.error?.message) ?? (texte || `réponse HTTP ${rep.status}`))
+    .replace(/\s+/g, " ").slice(0, 300);
+  return new Error(`HTTP ${rep.status} — ${msg}`);
+}
 
-  if (!rep!.ok) {
-    const msg = String((typeof json?.error === "string" ? json.error : json?.error?.message) ?? texte ?? `réponse HTTP ${rep!.status}`)
-      .replace(/\s+/g, " ").slice(0, 300);
-    throw new Error(`HTTP ${rep!.status} — ${msg}`);
-  }
-
+/**
+ * @param echeance Instant (Date.now()) au-delà duquel il ne faut plus rien tenter : évite que la fonction
+ * serveur soit coupée en pleine attente quand plusieurs fournisseurs échouent à la suite.
+ */
+export async function appelerFournisseur(nom: Fournisseur, m: MessagesIA, echeance?: number): Promise<string> {
+  const rep = await envoyer(nom, m, false, echeance);
+  if (!rep.ok) throw await erreurHttp(rep);
+  const texte = await rep.text();
+  let json: ReponseFournisseur | null = null;
+  try { json = JSON.parse(texte); } catch {}
   const sortie =
     nom === "gemini"
       ? (json?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("")
       : json?.choices?.[0]?.message?.content ?? "";
   if (!sortie) throw new Error("réponse IA vide");
   return String(sortie).trim();
+}
+
+/**
+ * Réponse du fournisseur morceau par morceau. Les erreurs de connexion ou d'autorisation sont levées
+ * avant le premier morceau : l'appelant peut alors essayer le fournisseur suivant.
+ */
+export async function* fluxFournisseur(nom: Fournisseur, m: MessagesIA, echeance?: number): AsyncGenerator<string> {
+  const rep = await envoyer(nom, m, true, echeance);
+  if (!rep.ok) throw await erreurHttp(rep);
+  if (!rep.body) throw new Error("réponse IA vide");
+  for await (const donnee of lireDonneesSSE(rep.body)) {
+    const texte = texteDuMorceau(nom === "gemini", donnee);
+    if (texte) yield texte;
+  }
 }

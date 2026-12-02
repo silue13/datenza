@@ -23,7 +23,8 @@ import { calculerTdcAvecLimite, type Agregation } from "../../lib/analyse/tdc";
 import { parseNombre, arrondir, type Cellule } from "../../lib/analyse/utils";
 import TableTdc from "../components/TableTdc";
 import { enregistrerFournisseur, lireFournisseur } from "../../lib/prefs";
-import { appelerIA } from "../../lib/ia/appelIA";
+import { appelerIAEnFlux, ErreurReponseIA } from "../../lib/ia/appelIA";
+import { texteAffichableEnCours } from "../../lib/ia/flux";
 import { useAuth } from "../context/AuthContext";
 
 interface Message {
@@ -223,6 +224,8 @@ export default function AssistantIAPage() {
   const [input, setInput] = useState("");
   const [chargement, setChargement] = useState(false);
   const [etape, setEtape] = useState<"reflexion" | "calcul" | "redaction">("reflexion");
+  // Réponse en train d'arriver (au fil de l'eau), affichée avant d'être ajoutée à la discussion
+  const [enCours, setEnCours] = useState<{ texte: string; via?: string } | null>(null);
   const [fournisseur, setFournisseur] = useState("auto");
   const [dispo, setDispo] = useState<{ id: string; nom: string }[]>([]);
   const finDiscussionRef = useRef<HTMLDivElement>(null);
@@ -270,6 +273,10 @@ export default function AssistantIAPage() {
   useEffect(() => {
     finDiscussionRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, chargement]);
+  // Pendant l'écriture : défilement immédiat (une animation par morceau de texte saccaderait l'affichage)
+  useEffect(() => {
+    if (enCours?.texte) finDiscussionRef.current?.scrollIntoView({ block: "end" });
+  }, [enCours]);
 
   // 2. Contexte structuré envoyé à l'IA (Multi-Sources vs Standard)
   const contexte = useMemo(() => {
@@ -466,8 +473,9 @@ Le fichier de référence étalon est : « ${refSource} ».
     if (!texteDirect) setInput("");
     setChargement(true);
 
-    const appeler = async (resultatsCalculs?: string) => {
-      const rep = await appelerIA({
+    const appeler = (resultatsCalculs?: string) =>
+      appelerIAEnFlux(
+        {
           question,
           contexte,
           historique,
@@ -476,11 +484,9 @@ Le fichier de référence étalon est : « ${refSource} ».
           langueApp: "fr",
           calculs: true,
           ...(resultatsCalculs ? { resultatsCalculs } : {}),
-        });
-      const data = (await rep.json().catch(() => ({}))) as { reponse?: string; fournisseur?: string; error?: string };
-      if (!rep.ok || !data.reponse) throw new Error(data.error ?? `Erreur ${rep.status}`);
-      return data as { reponse: string; fournisseur?: string };
-    };
+        },
+        (texteRecu, via) => setEnCours({ texte: texteAffichableEnCours(texteRecu), via }),
+      );
 
     try {
       setEtape("reflexion");
@@ -490,6 +496,7 @@ Le fichier de référence étalon est : « ${refSource} ».
       // Le modèle a demandé des calculs : on les exécute ici, sur toutes les lignes, puis on lui rend les résultats
       const demandes = extraireRequetes(data.reponse);
       if (demandes && demandes.length) {
+        setEnCours(null);
         setEtape("calcul");
         calculs = demandes.map((d) => executerRequete(entetes, corps, d, estColonneSensible));
         setEtape("redaction");
@@ -504,11 +511,15 @@ Le fichier de référence étalon est : « ${refSource} ».
       }
       setMessages((p) => [...p, { role: "assistant", text: data.reponse, via: data.fournisseur, calculs }]);
     } catch (e) {
+      // Réponse coupée en route : on garde ce qui a déjà été écrit, suivi du message d'erreur
+      const partiel = e instanceof ErreurReponseIA ? texteAffichableEnCours(e.partiel) : "";
       setMessages((p) => [
         ...p,
+        ...(partiel ? [{ role: "assistant" as const, text: partiel }] : []),
         { role: "assistant", text: `⚠ ${e instanceof Error ? e.message : "Impossible d'obtenir une réponse."}` },
       ]);
     } finally {
+      setEnCours(null);
       setChargement(false);
     }
   }
@@ -682,7 +693,19 @@ Le fichier de référence étalon est : « ${refSource} ».
             </div>
           ))}
 
-          {chargement && (
+          {enCours?.texte && (
+            <div className="flex justify-start">
+              <div
+                className="max-w-[85%] p-4 rounded-2xl rounded-bl-none text-xs leading-relaxed shadow-sm bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                aria-busy="true"
+              >
+                <ReponseIA texte={enCours.texte} entetes={entetes} corps={corps} />
+                <span className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-purple-500 animate-pulse rounded-sm" aria-hidden="true" />
+              </div>
+            </div>
+          )}
+
+          {chargement && !enCours?.texte && (
             <div className="flex justify-start">
               <div className="bg-slate-100 dark:bg-slate-800 p-3 rounded-2xl rounded-bl-none text-xs text-purple-600 dark:text-purple-400 flex items-center gap-2 font-medium shadow-sm">
                 <span className="w-2 h-2 rounded-full bg-purple-600 animate-ping"></span>

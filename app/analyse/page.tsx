@@ -56,7 +56,7 @@ import {
   FlaskConical,
   Briefcase,
 } from "lucide-react";
-import { appelerIA } from "../../lib/ia/appelIA";
+import { appelerIAEnFlux } from "../../lib/ia/appelIA";
 
 // Import dynamique sans SSR pour éviter le conflit d'instance DOM de Leaflet
 const CarteGeographique = dynamic(
@@ -891,18 +891,17 @@ Ne mets ni introduction ni conclusion.`;
 
       const moteurPref = typeof window !== "undefined" ? lireFournisseur() : "auto";
 
-      const rep = await appelerIA({
+      // Le texte s'affiche au fur et à mesure qu'il arrive
+      const data = await appelerIAEnFlux(
+        {
           question,
           contexte: JSON.stringify({ fichier: nomFichier, nbLignes: corps.length, topRelations }),
           fournisseur: moteurPref || "auto",
           langueConversation: "fr",
           langueApp: "fr",
-        });
-
-      const data = (await rep.json().catch(() => ({}))) as { reponse?: string; error?: string };
-      if (!rep.ok || !data.reponse) {
-        throw new Error(data.error || `Erreur (${rep.status})`);
-      }
+        },
+        (texteRecu) => setSyntheseCorrIA(texteRecu),
+      );
 
       setSyntheseCorrIA(data.reponse);
     } catch (err) {

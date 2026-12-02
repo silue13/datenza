@@ -2,7 +2,9 @@
 import { NextResponse, connection } from "next/server";
 import { verifierQuestionLieeAuxFichier } from "../../../lib/ia/ai-guard";
 import { construireMessagesIA, determinerLangueConversation } from "../../../lib/ia/prompts";
-import { appelerFournisseur, candidatsIA, fournisseursConfigures, IA_CONFIG } from "../../../lib/ia/ai-providers";
+import { appelerFournisseur, candidatsIA, fluxFournisseur, fournisseursConfigures, IA_CONFIG, type Fournisseur } from "../../../lib/ia/ai-providers";
+import { ligneEvenement, type EvenementFlux } from "../../../lib/ia/flux";
+import type { MessagesIA } from "../../../lib/ia/prompts";
 import { verifierAccesIA } from "../../../lib/ia/acces";
 import { adresseIp, verifierLimite } from "../../../lib/securite/limiteAppels";
 
@@ -18,6 +20,7 @@ interface CorpsRequete {
   mode?: unknown; // "monchamp" : le contexte est un projet agricole calculé, pas un fichier importé
   calculs?: unknown; // true : le modèle peut demander des calculs au moteur (page Assistant)
   resultatsCalculs?: unknown; // résultats de ces calculs, au second appel
+  flux?: unknown; // true : réponse envoyée au fil de l'eau (une ligne JSON par événement, voir lib/ia/flux.ts)
 }
 
 const erreur = (message: string, status: number) => NextResponse.json({ error: message }, { status });
@@ -76,11 +79,15 @@ export async function POST(req: Request) {
   const erreurs: string[] = [];
   // On garde une marge sous maxDuration pour toujours renvoyer une erreur lisible plutôt qu'une coupure
   const echeance = Date.now() + (maxDuration - 8) * 1000;
+  const quota = acces.limite ? { utilises: acces.utilises, limite: acces.limite } : undefined;
+
+  if (body?.flux === true) return repondreEnFlux(candidats, messages, echeance, quota);
+
   for (const nom of candidats) {
     if (echeance - Date.now() < 3000) break;
     try {
       const reponse = await appelerFournisseur(nom, messages, echeance);
-      return NextResponse.json({ fournisseur: nom, reponse, ...(acces.limite ? { quota: { utilises: acces.utilises, limite: acces.limite } } : {}) });
+      return NextResponse.json({ fournisseur: nom, reponse, ...(quota ? { quota } : {}) });
     } catch (e) {
       erreurs.push(`${IA_CONFIG[nom].nom} : ${e instanceof Error ? e.message : "erreur"}`);
     }
@@ -89,4 +96,62 @@ export async function POST(req: Request) {
     "Tous les services IA disponibles ont échoué. DATENZA a tenté automatiquement plusieurs fournisseurs avant d’abandonner. " + erreurs.join(" | "),
     502
   );
+}
+
+/**
+ * Réponse au fil de l'eau : chaque morceau de texte est transmis au navigateur dès qu'il arrive.
+ * Tant qu'un fournisseur n'a rien écrit, on peut basculer sur le suivant sans que l'utilisateur le voie ;
+ * une coupure en pleine réponse est signalée telle quelle (le texte déjà reçu reste affiché).
+ */
+function repondreEnFlux(
+  candidats: Fournisseur[],
+  messages: MessagesIA,
+  echeance: number,
+  quota: Extract<EvenementFlux, { type: "fin" }>["quota"],
+): Response {
+  const encodeur = new TextEncoder();
+  const flux = new ReadableStream<Uint8Array>({
+    async start(controleur) {
+      const envoyer = (e: EvenementFlux) => controleur.enqueue(encodeur.encode(ligneEvenement(e)));
+      const erreurs: string[] = [];
+      try {
+        for (const nom of candidats) {
+          if (echeance - Date.now() < 3000) break;
+          let commence = false;
+          try {
+            for await (const morceau of fluxFournisseur(nom, messages, echeance)) {
+              if (!commence) {
+                commence = true;
+                envoyer({ type: "debut", fournisseur: nom });
+              }
+              envoyer({ type: "texte", texte: morceau });
+            }
+            if (!commence) throw new Error("réponse IA vide");
+            envoyer({ type: "fin", ...(quota ? { quota } : {}) });
+            return;
+          } catch (e) {
+            const message = e instanceof Error ? e.message : "erreur";
+            if (commence) {
+              envoyer({ type: "erreur", message: `La réponse de ${IA_CONFIG[nom].nom} a été interrompue (${message}). Relancez la question.` });
+              return;
+            }
+            erreurs.push(`${IA_CONFIG[nom].nom} : ${message}`);
+          }
+        }
+        envoyer({
+          type: "erreur",
+          message: "Tous les services IA disponibles ont échoué. DATENZA a tenté automatiquement plusieurs fournisseurs avant d’abandonner. " + erreurs.join(" | "),
+        });
+      } finally {
+        controleur.close();
+      }
+    },
+  });
+  return new Response(flux, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
