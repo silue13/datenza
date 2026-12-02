@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AlertCircle, Calculator, Check, Database, Link2, Loader2, Pencil, Plus, Sigma, Table2, Trash2, X } from "lucide-react";
 import { useData } from "../context/DataContext";
-import { lireFichier, EXTENSIONS_ACCEPTEES } from "../../lib/import/lecture";
+import { lireFichier, EXTENSIONS_ACCEPTEES } from "../../lib/import/importer";
 import { suggererRelation, tauxCorrespondance, type Relation, type TableReference } from "../../lib/analyse/modele";
 import {
   CalculateurMesures,

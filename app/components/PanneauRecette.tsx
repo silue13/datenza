@@ -4,7 +4,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { BookmarkPlus, ChevronDown, Download, FileUp, ListOrdered, Play, Trash2, Upload, X } from "lucide-react";
 import { useData } from "../context/DataContext";
 import { decrireCalcul, decrireFiltre, lireRecette, type RapportRecette, type Recette } from "../../lib/analyse/recette";
-import { lireFichier, EXTENSIONS_ACCEPTEES } from "../../lib/import/lecture";
+import { lireFichier, EXTENSIONS_ACCEPTEES } from "../../lib/import/importer";
 import { enregistrerRecette, listerRecettes, nomFichierRecette, supprimerRecette } from "../../lib/recettesLocales";
 
 type Message = { genre: "succes" | "erreur" | "info"; texte: string; details?: string[] };

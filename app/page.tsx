@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, type ChangeEvent } from "react";
-import { lireFichier, EXTENSIONS_ACCEPTEES } from "../lib/import/lecture";
+import { lireFichier, EXTENSIONS_ACCEPTEES } from "../lib/import/importer";
+import { enArrierePlan } from "../lib/travail/arrierePlan";
 import { useData } from "./context/DataContext";
-import { analyserColonnes } from "../lib/analyse/analyse";
 import { genererRapport } from "../lib/analyse/rapport";
 import { type Cellule } from "../lib/analyse/utils";
 import { useRouter } from "next/navigation";
@@ -57,6 +57,7 @@ export default function HomePage() {
   const [pageIndex, setPageIndex] = useState<number>(0);
   const [erreurImport, setErreurImport] = useState<string>("");
   const [enChargement, setEnChargement] = useState<boolean>(false);
+  const [analyseEnCours, setAnalyseEnCours] = useState<boolean>(false);
   const [estSurvole, setEstSurvole] = useState<boolean>(false);
   const [modeVue, setModeVue] = useState<"tableau" | "fiches">("tableau");
 
@@ -227,12 +228,21 @@ export default function HomePage() {
     setChoisies([]);
   }
 
-  function lancerAnalyse() {
-    if (choisies.length === 0) return;
-    const res = analyserColonnes(entetes, corps, choisies);
-    setResultat(res);
-    setRapport(genererRapport(res));
-    router.push("/analyse");
+  async function lancerAnalyse() {
+    if (choisies.length === 0 || analyseEnCours) return;
+    setAnalyseEnCours(true);
+    setErreurImport("");
+    try {
+      // Calcul en arrière-plan (Web Worker) : l'écran reste fluide sur les gros fichiers
+      const res = await enArrierePlan({ type: "analyser", entetes, corps, choisies });
+      setResultat(res);
+      setRapport(genererRapport(res));
+      router.push("/analyse");
+    } catch (e) {
+      setErreurImport(e instanceof Error ? e.message : "L'analyse a échoué.");
+    } finally {
+      setAnalyseEnCours(false);
+    }
   }
 
   const corpsPagine = corps.slice(pageIndex * lignesParPage, (pageIndex + 1) * lignesParPage);
@@ -577,11 +587,21 @@ export default function HomePage() {
           <button
             type="button"
             onClick={lancerAnalyse}
-            disabled={choisies.length === 0}
+            disabled={choisies.length === 0 || analyseEnCours}
+            aria-busy={analyseEnCours}
             className="w-full py-3.5 sm:py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-2xl shadow-lg shadow-blue-600/20 transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
-            <span>Lancer l&apos;analyse décisionnelle</span>
-            <ArrowRight className="w-4 h-4" />
+            {analyseEnCours ? (
+              <>
+                <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
+                <span>Analyse de {corps.length.toLocaleString("fr-FR")} lignes en cours…</span>
+              </>
+            ) : (
+              <>
+                <span>Lancer l&apos;analyse décisionnelle</span>
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
           </button>
         </div>
       )}

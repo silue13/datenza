@@ -3,7 +3,7 @@
 import { useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
-import { lireFichier, EXTENSIONS_ACCEPTEES } from "../../lib/import/lecture";
+import { lireFichier, EXTENSIONS_ACCEPTEES } from "../../lib/import/importer";
 import type { BlocRapport } from "../../lib/analyse/rapport";
 import {
   Files,
@@ -27,7 +27,8 @@ import {
   type ModeAssemblage,
   type TypeJointure,
 } from "../../lib/analyse/fusion";
-import { analyserColonnes } from "../../lib/analyse/analyse";
+import type { analyserColonnes } from "../../lib/analyse/analyse";
+import { enArrierePlan } from "../../lib/travail/arrierePlan";
 
 export default function FusionNettoyagePage() {
   const router = useRouter();
@@ -165,10 +166,19 @@ export default function FusionNettoyagePage() {
   };
 
   // Bascule vers l'analyse unifiée
-  const basculerVersAnalyse = () => {
-    if (!resultat) return;
+  const [analyseEnCours, setAnalyseEnCours] = useState(false);
 
-    const analyseStat = analyserColonnes(resultat.entetes, resultat.corps, resultat.entetes);
+  const basculerVersAnalyse = async () => {
+    if (!resultat || analyseEnCours) return;
+
+    // Analyse en arrière-plan (Web Worker) : l'écran reste fluide sur les grosses consolidations
+    setAnalyseEnCours(true);
+    let analyseStat: ReturnType<typeof analyserColonnes>;
+    try {
+      analyseStat = await enArrierePlan({ type: "analyser", entetes: resultat.entetes, corps: resultat.corps, choisies: resultat.entetes });
+    } finally {
+      setAnalyseEnCours(false);
+    }
     const rapportDynamique: BlocRapport[] = [];
 
     if (resultat.rapport.mode === "jointure") {
@@ -781,10 +791,12 @@ export default function FusionNettoyagePage() {
 
             <button
               onClick={basculerVersAnalyse}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-lg hover:shadow-purple-500/25 transition cursor-pointer"
+              disabled={analyseEnCours}
+              aria-busy={analyseEnCours}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-lg hover:shadow-purple-500/25 transition cursor-pointer disabled:opacity-60 disabled:cursor-wait"
             >
               <BarChart2 className="w-4 h-4" />
-              Lancer l&apos;Analyse Datenza
+              {analyseEnCours ? "Analyse en cours…" : <>Lancer l&apos;Analyse Datenza</>}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

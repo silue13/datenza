@@ -101,9 +101,8 @@ export function lireContenu(nom: string, octets: Uint8Array, format: FormatFichi
   return tableau;
 }
 
-/** Lit un fichier et renvoie un tableau propre, quel que soit son format. */
-export async function lireFichier(fichier: File): Promise<TableauImporte> {
-  const ext = fichier.name.split(".").pop()?.toLowerCase() ?? "";
-  const format: FormatFichier = ext === "json" ? "json" : ext === "csv" || ext === "tsv" || ext === "txt" ? "csv" : "classeur";
-  return lireContenu(fichier.name, new Uint8Array(await fichier.arrayBuffer()), format);
+/** Format de lecture d'après l'extension du nom de fichier. */
+export function formatDuNom(nom: string): FormatFichier {
+  const ext = nom.split(".").pop()?.toLowerCase() ?? "";
+  return ext === "json" ? "json" : ext === "csv" || ext === "tsv" || ext === "txt" ? "csv" : "classeur";
 }

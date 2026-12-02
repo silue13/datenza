@@ -1,5 +1,5 @@
 // lib/import/telechargement.ts — télécharge une source en direct par le relais du serveur et la lit comme un fichier importé.
-import { lireContenu } from "./lecture";
+import { enArrierePlan } from "../travail/arrierePlan";
 import { detecterFormat } from "./source";
 import type { TableauImporte } from "./tableau";
 
@@ -45,5 +45,5 @@ export async function telechargerSource(urlTelechargement: string, nomPropose: s
         : message
     );
   }
-  return { tableau: lireContenu(nom, octets, format), nom };
+  return { tableau: await enArrierePlan({ type: "lire", nom, octets, format }), nom };
 }
