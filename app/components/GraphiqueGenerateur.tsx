@@ -1148,9 +1148,9 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
       {graphiquesRecommandes.length > 0 && (
         <section className="space-y-4">
           <div className="no-print">
-            <h4 className="text-base font-bold text-slate-900 dark:text-white">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
               {estModeComparaison ? "Analyses comparatives suggérées" : "Graphiques recommandés automatiquement"}
-            </h4>
+            </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Visualisations optimisées avec calcul automatique des tendances, classements et dominances.
             </p>
@@ -1232,9 +1232,9 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
       <div className="no-print print:hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-0.5">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-0.5">
               Créer un graphique personnalisé
-            </h4>
+            </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Croisez vos dimensions et comparez vos sources d&apos;un clic.
             </p>
@@ -1482,9 +1482,9 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
       {/* Vos graphiques créés manuellement (Prennent tout l'espace nécessaire) */}
       {graphiquesGeneres.length > 0 && (
         <div className="space-y-4">
-          <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             Vos graphiques créés ({graphiquesGeneres.length})
-          </h4>
+          </h3>
 
           <div
             className={`grid gap-5 ${

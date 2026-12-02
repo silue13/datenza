@@ -633,11 +633,11 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
           })}
         </div>
       ) : (
-        /* VUE TABULAIRE STANDARD : Scroll horizontal fluide & Colonne gauche sticky */
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 relative scrollbar-thin">
+        /* VUE TABULAIRE STANDARD : Scroll horizontal fluide & Colonne gauche sticky ; hauteur limitée et en-tête toujours visible */
+        <div tabIndex={0} role="region" aria-label="Tableau croisé (faites défiler pour tout voir)" className="focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 overflow-auto max-h-[30rem] print:max-h-none print:overflow-visible rounded-2xl border border-slate-200 dark:border-slate-800 relative scrollbar-thin">
           <table className="w-full text-left text-xs border-collapse font-sans">
-            <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+            <thead className="sticky top-0 z-30">
+              <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
                 <th className="px-3 py-2.5 sm:px-3.5 sm:py-3 font-bold uppercase tracking-wider text-[11px] bg-slate-100 dark:bg-slate-800 sticky left-0 z-20 shadow-[1px_0_0_0_rgba(226,232,240,1)] dark:shadow-[1px_0_0_0_rgba(51,65,85,1)] whitespace-nowrap">
                   {colonneLigne || "Dimension"} \ {colonneColonne || "Valeur"}
                 </th>
