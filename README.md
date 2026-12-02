@@ -23,7 +23,7 @@ L'application est servie sur http://localhost:3000.
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Adresse du projet Supabase (comptes, projets enregistrés) |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clé publique Supabase |
-| `SUPABASE_SECRET_KEY` | Clé secrète Supabase, côté serveur uniquement (liens de partage) |
+| `SUPABASE_SECRET_KEY` | Clé secrète Supabase, côté serveur uniquement (liens de partage, limites d'appels par adresse IP) |
 | `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY` | Fournisseurs de l'assistant IA (au moins une clé) |
 | `IA_QUOTA_JOURNALIER` | Nombre de questions IA par compte et par jour (facultatif) |
 | `NEXT_PUBLIC_SITE_URL` | Adresse publique du site, pour les aperçus de liens partagés (facultatif sur Vercel) |
