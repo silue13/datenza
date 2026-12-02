@@ -1,16 +1,17 @@
 "use client";
 // app/components/PartageReseaux.tsx — boutons pour publier le lien d'un projet partagé sur les réseaux sociaux et messageries.
+// Couleurs des marques assombries quand il le faut, pour un texte blanc lisible (contraste d'au moins 4,5:1).
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check, Link2, Mail, MessageCircle, Send, Share2 } from "lucide-react";
 import { RESEAUX, lienReseau, texteDePartage, type Reseau } from "../../lib/projets/partageReseaux";
 
 const STYLE: Record<Reseau, { couleur: string; icone: ReactNode }> = {
-  whatsapp: { couleur: "bg-[#25D366] hover:bg-[#1ebe5b]", icone: <MessageCircle className="w-3.5 h-3.5" /> },
+  whatsapp: { couleur: "bg-[#0e7a3e] hover:bg-[#0b6633]", icone: <MessageCircle className="w-3.5 h-3.5" /> },
   linkedin: { couleur: "bg-[#0A66C2] hover:bg-[#08559f]", icone: <span className="text-[11px] font-black leading-none">in</span> },
-  facebook: { couleur: "bg-[#1877F2] hover:bg-[#0f63d1]", icone: <span className="text-[13px] font-black leading-none">f</span> },
+  facebook: { couleur: "bg-[#166FE5] hover:bg-[#0f63d1]", icone: <span className="text-[13px] font-black leading-none">f</span> },
   x: { couleur: "bg-black hover:bg-slate-800 dark:ring-1 dark:ring-slate-600", icone: null },
-  telegram: { couleur: "bg-[#229ED9] hover:bg-[#1a8bc0]", icone: <Send className="w-3.5 h-3.5" /> },
+  telegram: { couleur: "bg-[#1d76a8] hover:bg-[#176a94]", icone: <Send className="w-3.5 h-3.5" /> },
   email: { couleur: "bg-slate-600 hover:bg-slate-700", icone: <Mail className="w-3.5 h-3.5" /> },
 };
 
@@ -56,7 +57,7 @@ export default function PartageReseaux({ url, nomProjet, visiteur = false }: Pro
 
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Partager sur les réseaux sociaux">
-      <span className="text-[11px] text-slate-500 mr-1">Partager sur :</span>
+      <span className="text-[11px] text-slate-600 dark:text-slate-400 mr-1">Partager sur :</span>
       {RESEAUX.map(({ id, nom }) => (
         <a
           key={id}
