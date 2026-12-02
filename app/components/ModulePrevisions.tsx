@@ -1,5 +1,6 @@
 "use client";
 
+import { COULEUR_PRINCIPALE, avecOpacite } from "../../lib/analyse/themeGraphique";
 import React, { useMemo, useState } from "react";
 import { Line } from "react-chartjs-2";
 import "./chartSetup";
@@ -476,10 +477,10 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
         {
           label: "Données observées",
           data: [...res.historique.map((p) => p.valeur), ...vide(res.projections.length)],
-          borderColor: "#2563eb",
-          backgroundColor: "rgba(37, 99, 235, 0.10)",
-          pointBackgroundColor: "#2563eb",
-          borderWidth: 2.5,
+          borderColor: COULEUR_PRINCIPALE,
+          backgroundColor: avecOpacite(COULEUR_PRINCIPALE, 0.1),
+          pointBackgroundColor: COULEUR_PRINCIPALE,
+          borderWidth: 2,
           // Courbe « monotone » : elle passe par les points sans dessiner de creux ni de bosses qui n'existent pas
           cubicInterpolationMode: "monotone" as const,
           fill: "origin",
@@ -553,8 +554,8 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
       .map((d) => ({
         label: d.label,
         data: d.data.map((v) => (v === null || v === undefined ? 0 : Number(v) || 0)),
-        borderColor: typeof d.borderColor === "string" ? d.borderColor : "#2563EB",
-        backgroundColor: typeof d.borderColor === "string" ? d.borderColor : "#2563EB",
+        borderColor: typeof d.borderColor === "string" ? d.borderColor : COULEUR_PRINCIPALE,
+        backgroundColor: typeof d.borderColor === "string" ? d.borderColor : COULEUR_PRINCIPALE,
       }));
 
     const titrePptx = estBenchmarkActif

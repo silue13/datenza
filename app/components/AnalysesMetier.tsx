@@ -1,5 +1,6 @@
 "use client";
 
+import { COULEUR_PRINCIPALE } from "../../lib/analyse/themeGraphique";
 import { useMemo, useState, type ReactNode } from "react";
 import { Bar, Line } from "react-chartjs-2";
 import "./chartSetup";
@@ -127,7 +128,7 @@ function OngletPareto({ entetes, corps, dimensions, mesures, dimDefaut, mesureDe
                     type: "bar" as const,
                     label: mes,
                     data: visibles.map((e) => e.total),
-                    backgroundColor: visibles.map((e) => (e.classe === "A" ? "#2563eb" : e.classe === "B" ? "#93c5fd" : "#cbd5e1")),
+                    backgroundColor: visibles.map((e) => (e.classe === "A" ? COULEUR_PRINCIPALE : e.classe === "B" ? "#84b9f3" : "#cbd5e1")),
                     yAxisID: "y",
                     order: 2,
                   },
@@ -260,7 +261,7 @@ function OngletEvolution({ entetes, corps, dates, mesures, dimensions, dateDefau
             <div className="h-48">
               <Line
                 aria-label={decrireGraphique(`Évolution de ${mes}`, "Courbe", p.serie.map((s) => s.libelle), [{ nom: mes, valeurs: p.serie.map((s) => s.valeur) }])}
-                data={{ labels: p.serie.map((s) => s.libelle), datasets: [{ label: mes, data: p.serie.map((s) => s.valeur), borderColor: "#2563eb", backgroundColor: "#2563eb", pointRadius: 2, tension: 0.2 }] }}
+                data={{ labels: p.serie.map((s) => s.libelle), datasets: [{ label: mes, data: p.serie.map((s) => s.valeur), borderColor: COULEUR_PRINCIPALE, backgroundColor: COULEUR_PRINCIPALE, borderWidth: 2, pointRadius: 2, tension: 0.3 }] }}
                 options={{ locale: "fr-FR", maintainAspectRatio: false, plugins: { ...sansEtiquettes, legend: { display: false } }, scales: { x: { ticks: { font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } } }}
               />
             </div>

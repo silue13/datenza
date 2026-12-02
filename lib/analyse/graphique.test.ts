@@ -107,6 +107,14 @@ describe("analyse/graphique", () => {
     const s = recommanderGraphiques(e, c, { temporelles: [], mesurables: [], categorielles: ["Departement"] }, op, () => false);
     expect(s.map((x) => [x.type, x.agregation])).toEqual([["Anneau", "Nombre"]]);
   });
+  it("ne compare côte à côte que des volumes du même ordre de grandeur", () => {
+    const op = () => "somme" as const;
+    const e = ["Canal", "Client", "Montant", "Quantite", "Marge"];
+    // Quantité ~ 15 par ligne, marge ~ 20 000 : rapport bien supérieur à 10
+    const c = Array.from({ length: 30 }, (_, i) => [`C${i % 3}`, `K${i}`, 100000 + i, 15 + (i % 4), 20000 + i]);
+    const r = recommanderGraphiques(e, c, { temporelles: [], mesurables: ["Montant", "Quantite", "Marge"], categorielles: ["Canal", "Client"] }, op, () => false);
+    expect(r.some((x) => x.mesures.length > 1)).toBe(false);
+  });
   it("préfère un montant à une quantité comme mesure principale", async () => {
     const { ordonnerMesures } = await import("./mesures");
     expect(ordonnerMesures(["Quantité", "Prix unitaire", "Montant", "Marge"])).toEqual(["Montant", "Quantité", "Prix unitaire", "Marge"]);

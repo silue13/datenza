@@ -1,5 +1,6 @@
 "use client";
 
+import { COULEUR_PRINCIPALE } from "../../lib/analyse/themeGraphique";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 import { MapPin, Presentation, Calendar } from "lucide-react";
@@ -571,8 +572,9 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
         {
           label: agregation === "Nombre" ? "Effectifs" : `${agregation}`,
           data: topPoints.map((p) => p.totalGlobal),
-          backgroundColor: "#2563eb",
-          borderColor: "#1d4ed8",
+          backgroundColor: COULEUR_PRINCIPALE,
+          borderColor: COULEUR_PRINCIPALE,
+          borderRadius: 4,
         },
       ],
       interpretation: `Pôle dominant : « ${topPoints[0]?.nom || ""} » avec ${topPoints[0]?.totalGlobal.toLocaleString("fr-FR")}.`,

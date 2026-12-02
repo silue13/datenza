@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bar, Line, Pie, Doughnut, Scatter } from "react-chartjs-2";
-import type { ActiveElement, ChartData, ChartDataset, ChartEvent, ChartOptions, TooltipItem } from "chart.js";
+import type { ActiveElement, ChartData, ChartDataset, ChartEvent, ChartOptions, Plugin, TooltipItem } from "chart.js";
 import type { Context as ContexteEtiquette } from "chartjs-plugin-datalabels";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -16,6 +16,7 @@ import {
   RefreshCw,
   BarChart3,
   FileText,
+  ChevronDown,
 } from "lucide-react";
 import BoutonImage from "./BoutonImage";
 import BlocInterpretation from "./BlocInterpretation";
@@ -58,6 +59,18 @@ import { useData, type GraphiqueEpingle, type TypeGraphique } from "../context/D
 import { lireFournisseur } from "../../lib/prefs";
 import { appelerIAEnFlux } from "../../lib/ia/appelIA";
 import { decrireGraphique } from "../../lib/analyse/descriptionGraphique";
+import {
+  PALETTE_SERIES,
+  COULEUR_PRINCIPALE,
+  COULEUR_AUTRES,
+  COULEUR_REPERE,
+  ENCRES_CLAIR,
+  ENCRES_SOMBRE,
+  avecOpacite,
+  couleurSerie,
+  themeSombreActif,
+  versSombre,
+} from "../../lib/analyse/themeGraphique";
 
 type Agregation = AgregationGraphique;
 
@@ -78,22 +91,9 @@ interface GraphiqueGenerateurProps {
   onEpingler?: (graphique: GraphiqueEpingle) => void;
 }
 
-const PALETTE = [
-  "#2563eb",
-  "#0891b2",
-  "#4f46e5",
-  "#d97706",
-  "#059669",
-  "#dc2626",
-  "#475569",
-  "#0d9488",
-  "#9333ea",
-  "#ca8a04",
-];
-
+// Couleurs : palette validée commune (lib/analyse/themeGraphique.ts), attribuée dans un ordre fixe
 const MAX_PARTS_CIRCULAIRE = 8;
-const COULEUR_AUTRES = "#94a3b8";
-const COULEUR_COURBE_COMBINEE = "#d97706";
+const COULEUR_COURBE_COMBINEE = PALETTE_SERIES[1];
 
 /** Types qui ne passent pas par l'agrégation « catégorie → valeur » habituelle. */
 const estNuageOuHistogramme = (type: TypeGraphique) => type === "Nuage" || type === "Histogramme";
@@ -112,32 +112,26 @@ const NOMS_GRANULARITE: Record<string, string> = { jour: "par jour", mois: "par 
 /** Habillage d'une série unique selon le type de graphique. */
 function habillerSerie(type: TypeGraphique, label: string, data: (number | null)[]): GraphiqueEpingle["datasets"] {
   if (estCirculaire(type)) {
-    return [{ label, data, backgroundColor: data.map((_, i) => PALETTE[i % PALETTE.length]), borderColor: "#ffffff", borderWidth: 2 }];
+    return [{ label, data, backgroundColor: data.map((_, i) => couleurSerie(i)), borderColor: "#ffffff", borderWidth: 2 }];
   }
   if (type === "Courbe" || type === "Aires") {
     return [
       {
         label,
         data,
-        backgroundColor: "rgba(37, 99, 235, 0.14)",
-        borderColor: "#2563eb",
-        borderWidth: 2.5,
-        fill: type === "Aires",
-        pointRadius: data.length > 40 ? 0 : data.length > 20 ? 2 : 3.5,
+        backgroundColor: avecOpacite(COULEUR_PRINCIPALE, 0.14),
+        borderColor: COULEUR_PRINCIPALE,
+        borderWidth: 2,
+        // Courbe seule : léger dégradé sous la ligne (appliqué à l'affichage), comme les tableaux de bord professionnels
+        fill: true,
+        pointRadius: data.length > 24 ? 0 : 3,
       },
     ];
   }
-  return [{ label, data, backgroundColor: "#2563eb", borderColor: "#1d4ed8", borderRadius: 4, borderWidth: 0 }];
+  return [{ label, data, backgroundColor: COULEUR_PRINCIPALE, borderColor: COULEUR_PRINCIPALE, borderRadius: 4, borderWidth: 0 }];
 }
 
-const PALETTE_COMPARAISON = [
-  { fill: "#1d4ed8", border: "#1e40af", bgLeger: "rgba(29, 78, 216, 0.12)" },
-  { fill: "#0891b2", border: "#0e7490", bgLeger: "rgba(8, 145, 178, 0.12)" },
-  { fill: "#d97706", border: "#b45309", bgLeger: "rgba(217, 119, 6, 0.12)" },
-  { fill: "#059669", border: "#047857", bgLeger: "rgba(5, 150, 105, 0.12)" },
-  { fill: "#dc2626", border: "#b91c1c", bgLeger: "rgba(220, 38, 38, 0.12)" },
-  { fill: "#4f46e5", border: "#4338ca", bgLeger: "rgba(79, 70, 229, 0.12)" },
-];
+const PALETTE_COMPARAISON = PALETTE_SERIES.map((c) => ({ fill: c, border: c, bgLeger: avecOpacite(c, 0.12) }));
 
 function versNombre(v: Cellule): number | null {
   if (estValeurVide(v)) return null;
@@ -226,9 +220,93 @@ function descriptionGraphique(g: GraphiqueEpingle): string {
   return decrireGraphique(g.titre, g.type, g.labels, g.datasets.map((d) => ({ nom: d.label, valeurs: d.data })));
 }
 
-function donneesGraphique<T extends TypeCartesienOuCirculaire>(g: GraphiqueEpingle): ChartData<T> {
-  return g as unknown as ChartData<T>;
+// Habillage d'affichage, calculé une fois par graphique et par thème : la même copie est réutilisée à chaque rendu
+// (une nouvelle copie relancerait l'animation). Les données enregistrées, le PowerPoint et le PDF gardent leurs couleurs.
+const habillagesAffichage = { clair: new WeakMap<GraphiqueEpingle, unknown>(), sombre: new WeakMap<GraphiqueEpingle, unknown>() };
+
+type JeuAffiche = Record<string, unknown> & { data: (number | null)[]; type?: string; fill?: unknown; backgroundColor?: unknown; borderColor?: unknown };
+
+/** Dégradé vertical sous une courbe : la couleur de la série, de 22 % en haut à transparent en bas. */
+function degradeSousCourbe(couleur: string) {
+  return (ctx: { chart: { ctx: CanvasRenderingContext2D; chartArea?: { top: number; bottom: number } } }) => {
+    const zone = ctx.chart.chartArea;
+    if (!zone) return avecOpacite(couleur, 0.12);
+    const d = ctx.chart.ctx.createLinearGradient(0, zone.top, 0, zone.bottom);
+    d.addColorStop(0, avecOpacite(couleur, 0.22));
+    d.addColorStop(1, avecOpacite(couleur, 0));
+    return d;
+  };
 }
+
+function donneesGraphique<T extends TypeCartesienOuCirculaire>(g: GraphiqueEpingle): ChartData<T> {
+  const sombre = themeSombreActif();
+  const cache = habillagesAffichage[sombre ? "sombre" : "clair"];
+  const deja = cache.get(g);
+  if (deja) return deja as ChartData<T>;
+
+  const encres = sombre ? ENCRES_SOMBRE : ENCRES_CLAIR;
+  const teinte = (c: unknown): unknown =>
+    Array.isArray(c) ? c.map(teinte) : typeof c === "string" ? (c.toLowerCase() === "#ffffff" ? encres.surface : sombre ? versSombre(c) : c) : c;
+  const circulaire = estCirculaire(g.type);
+  const nbSeries = (g.datasets || []).length;
+  const nbPoints = g.labels?.length || 0;
+
+  const datasets = (g.datasets as unknown as JeuAffiche[]).map((d) => {
+    const jeu: JeuAffiche = { ...d, backgroundColor: teinte(d.backgroundColor), borderColor: teinte(d.borderColor) };
+    if (circulaire) return { ...jeu, borderWidth: 2, hoverOffset: 6 };
+    const enLigne = d.type === "line" || ((g.type === "Courbe" || g.type === "Aires") && d.type !== "bar");
+    if (enLigne) {
+      const couleur = String(jeu.borderColor);
+      // Une seule courbe : dégradé dessous ; plusieurs : lignes seules (les aires se masqueraient entre elles), sauf « Aires »
+      const remplir = g.type === "Aires" || (nbSeries === 1 && d.fill !== false);
+      return {
+        ...jeu,
+        borderWidth: 2,
+        tension: 0.35,
+        cubicInterpolationMode: "monotone",
+        fill: remplir ? "origin" : false,
+        backgroundColor: remplir ? degradeSousCourbe(couleur) : couleur,
+        pointBackgroundColor: couleur,
+        pointBorderColor: encres.surface,
+        pointBorderWidth: 2,
+        pointRadius: nbPoints > 24 ? 0 : 3.5,
+        pointHoverRadius: 5,
+      };
+    }
+    // Barres : bout arrondi, base droite, fine séparation entre barres empilées
+    return { ...jeu, borderRadius: g.empile ? 0 : 4, borderSkipped: "start", borderWidth: g.empile ? { top: 2 } : 0, borderColor: g.empile ? encres.surface : jeu.borderColor };
+  });
+
+  const habille = { ...g, datasets } as unknown as ChartData<T>;
+  cache.set(g, habille);
+  return habille;
+}
+
+/** Total affiché au centre d'un anneau (comme dans les tableaux de bord professionnels). */
+const TOTAL_AU_CENTRE: Plugin<"doughnut"> = {
+  id: "datenzaTotalCentre",
+  afterDraw(chart) {
+    if (!chart.chartArea) return;
+    const valeurs = (chart.data.datasets[0]?.data ?? []) as (number | null)[];
+    const total = valeurs.reduce<number>((s, v) => s + (typeof v === "number" ? v : 0), 0);
+    if (!total) return;
+    const { left, right, top, bottom } = chart.chartArea;
+    const x = (left + right) / 2;
+    const y = (top + bottom) / 2;
+    const encres = themeSombreActif() ? ENCRES_SOMBRE : ENCRES_CLAIR;
+    const c = chart.ctx;
+    c.save();
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = encres.texte;
+    c.font = "700 20px Inter, system-ui, sans-serif";
+    c.fillText(formaterCompact(total), x, y - 7);
+    c.fillStyle = encres.texteSecondaire;
+    c.font = "500 11px Inter, system-ui, sans-serif";
+    c.fillText("Total", x, y + 12);
+    c.restore();
+  },
+};
 
 function creerOptionsChart<T extends TypeCartesienOuCirculaire>(g: GraphiqueEpingle, nbPoints: number, onSelection?: (index: number) => void): ChartOptions<T> {
   const circulaire = estCirculaire(g.type);
@@ -241,6 +319,12 @@ function creerOptionsChart<T extends TypeCartesienOuCirculaire>(g: GraphiqueEpin
   const valeurs = (g.datasets?.[0]?.data ?? []) as (number | null)[];
   const total = valeurs.reduce<number>((s, v) => s + Math.abs(v ?? 0), 0);
   const pourcent = (v: number) => `${formaterComplet(Math.round((1000 * Math.abs(v)) / total) / 10)} %`;
+  const encres = themeSombreActif() ? ENCRES_SOMBRE : ENCRES_CLAIR;
+  const enLigne = g.type === "Courbe" || g.type === "Aires";
+  // Courbe : seules la dernière valeur et la plus haute sont écrites (une valeur sur chaque point serait illisible)
+  const indexMax = valeurs.reduce<number>((m, v, i) => (v !== null && (valeurs[m] === null || v > (valeurs[m] ?? -Infinity)) ? i : m), 0);
+  const indexDernier = valeurs.reduce<number>((m, v, i) => (v !== null ? i : m), -1);
+  const etiqueterBarres = !multi && !enLigne && (horizontal ? nbPoints <= 20 : nbPoints <= 12);
 
   const commun = {
     responsive: true,
@@ -255,41 +339,69 @@ function creerOptionsChart<T extends TypeCartesienOuCirculaire>(g: GraphiqueEpin
       const cible = evt?.native?.target as HTMLElement | undefined;
       if (cible) cible.style.cursor = cliquable && elements.length && g.filtresClic?.[elements[0].index] ? "pointer" : "default";
     },
-    elements: { line: { tension: 0.25 }, point: { hoverRadius: 5 } },
+    elements: { line: { tension: 0.35 }, point: { hoverRadius: 5 } },
+    // Place pour les valeurs écrites : au-dessus des courbes, au bout des barres horizontales, à droite du dernier point
+    layout: { padding: { top: enLigne ? 20 : 8, right: horizontal ? 40 : enLigne ? 34 : 8 } },
     // Quelques barres ne s'étalent plus sur toute la largeur de l'écran ; celles d'un histogramme se touchent presque
     datasets: {
-      bar: g.type === "Histogramme" ? { categoryPercentage: 1, barPercentage: 0.96 } : { maxBarThickness: 56, categoryPercentage: 0.72, barPercentage: 0.9 },
+      bar: g.type === "Histogramme" ? { categoryPercentage: 1, barPercentage: 0.96 } : { maxBarThickness: horizontal ? 22 : 36, categoryPercentage: 0.72, barPercentage: 0.88 },
     },
     plugins: {
       legend: {
         display: circulaire || multi,
         position: circulaire ? (ecranEtroit ? ("bottom" as const) : ("right" as const)) : ("top" as const),
+        align: circulaire ? ("center" as const) : ("start" as const),
         labels: {
-          boxWidth: 10,
+          boxWidth: 8,
+          boxHeight: 8,
           usePointStyle: true,
-          color: "#64748b",
-          font: { size: 11, weight: "bold" as const },
+          pointStyle: "circle" as const,
+          padding: 14,
+          color: encres.texte,
+          font: { size: 11, weight: 500 as const },
         },
       },
       datalabels: circulaire
         ? {
             display: (ctx: ContexteEtiquette) => total > 0 && Math.abs(Number(ctx.dataset.data[ctx.dataIndex] ?? 0)) / total >= 0.04,
             color: "#ffffff",
-            font: { size: 10, weight: "bold" as const },
+            font: { size: 11, weight: 600 as const },
             formatter: (v: number | null) => (v === null || !total ? "" : pourcent(v)),
           }
-        : {
-            display: !multi && nbPoints <= 12 ? ("auto" as const) : false,
-            anchor: "end" as const,
-            align: horizontal ? ("right" as const) : ("end" as const),
-            offset: 2,
-            clamp: true,
-            color: "#64748b",
-            font: { size: 10, weight: "bold" as const },
-            formatter: (v: number | null) => (v === null ? "" : formaterCompact(v)),
-          },
+        : enLigne && !multi
+          ? {
+              display: (ctx: ContexteEtiquette) => ctx.dataIndex === indexDernier || (ctx.dataIndex === indexMax && indexMax !== indexDernier),
+              anchor: "end" as const,
+              align: "top" as const,
+              offset: 4,
+              clamp: true,
+              color: encres.texte,
+              font: { size: 11, weight: 600 as const },
+              formatter: (v: number | null) => (v === null ? "" : formaterCompact(v)),
+            }
+          : {
+              display: etiqueterBarres ? ("auto" as const) : false,
+              anchor: "end" as const,
+              align: horizontal ? ("right" as const) : ("end" as const),
+              offset: 3,
+              clamp: true,
+              color: encres.texte,
+              font: { size: 11, weight: 600 as const },
+              formatter: (v: number | null) => (v === null ? "" : formaterCompact(v)),
+            },
       tooltip: {
         enabled: true,
+        backgroundColor: "#0f172a",
+        titleColor: "#f8fafc",
+        bodyColor: "#e2e8f0",
+        borderColor: "#334155",
+        borderWidth: 1,
+        padding: 10,
+        cornerRadius: 8,
+        boxPadding: 4,
+        usePointStyle: true,
+        titleFont: { size: 12, weight: 600 as const },
+        bodyFont: { size: 12 },
         callbacks: {
           label: (ctx: TooltipItem<TypeCartesienOuCirculaire>) => {
             // Camembert : un nombre ; barres et courbes : un point { x, y }
@@ -307,26 +419,30 @@ function creerOptionsChart<T extends TypeCartesienOuCirculaire>(g: GraphiqueEpin
   // Options construites ci-dessus, communes aux quatre types : on les annonce pour le type demandé
   if (circulaire) return commun as unknown as ChartOptions<T>;
 
-  const titreAxe = (texte?: string) => ({ display: !!texte, text: texte ?? "", color: "#64748b", font: { size: 10, weight: "bold" as const } });
+  const titreAxe = (texte?: string) => ({ display: !!texte, text: texte ?? "", color: encres.texteSecondaire, font: { size: 11, weight: 500 as const } });
   const axeValeurs = {
     title: titreAxe(g.axes?.y),
     beginAtZero: g.type !== "Courbe" || empile,
     stacked: empile,
-    grid: { color: "rgba(148,163,184,0.18)" },
+    grid: { color: encres.grille, lineWidth: 1, drawTicks: false },
     border: { display: false },
-    ticks: { color: "#64748b", font: { size: 10 }, callback: (v: number | string) => formaterCompact(Number(v)) },
-    grace: "8%",
+    ticks: { color: encres.texteSecondaire, font: { size: 11 }, padding: 8, maxTicksLimit: 6, callback: (v: number | string) => formaterCompact(Number(v)) },
+    grace: "10%",
   };
   const axeCategories = {
     title: titreAxe(g.axes?.x),
     stacked: empile,
     grid: { display: false },
+    border: { display: !horizontal, color: encres.grille },
     ticks: {
-      color: "#64748b",
-      font: { size: 10 },
-      maxRotation: 45,
+      color: horizontal ? encres.texte : encres.texteSecondaire,
+      font: { size: 11 },
+      padding: 6,
+      // Dates et libellés à plat : on en saute quelques-uns plutôt que de les incliner
+      maxRotation: 0,
       minRotation: 0,
-      autoSkip: horizontal ? false : nbPoints <= 15,
+      autoSkip: !horizontal,
+      autoSkipPadding: 12,
     },
   };
 
@@ -351,7 +467,7 @@ function donneesNuage(g: GraphiqueEpingle): ChartData<"scatter", Point[]> {
   const dense = n.series.reduce((t, s) => t + s.points.length, 0) > 400;
   // Les points d'une série, puis la droite de tendance tracée en ligne par-dessus le nuage
   const datasets: ChartDataset<"scatter" | "line", Point[]>[] = n.series.map((s, i) => {
-    const couleur = /^Autres \(\d+\)$/.test(s.nom) ? COULEUR_AUTRES : PALETTE[i % PALETTE.length];
+    const couleur = /^Autres \(\d+\)$/.test(s.nom) ? COULEUR_AUTRES : couleurSerie(i);
     return {
       label: s.nom || g.axes?.y || "Lignes",
       data: s.points,
@@ -370,8 +486,8 @@ function donneesNuage(g: GraphiqueEpingle): ChartData<"scatter", Point[]> {
         { x: n.droite.x1, y: n.droite.y1 },
         { x: n.droite.x2, y: n.droite.y2 },
       ],
-      borderColor: "#475569",
-      backgroundColor: "#475569",
+      borderColor: COULEUR_REPERE,
+      backgroundColor: COULEUR_REPERE,
       borderWidth: 2,
       borderDash: [6, 4],
       pointRadius: 0,
@@ -386,10 +502,10 @@ function donneesNuage(g: GraphiqueEpingle): ChartData<"scatter", Point[]> {
 function creerOptionsNuage(g: GraphiqueEpingle): ChartOptions<"scatter"> {
   const axe = (texte?: string) => ({
     type: "linear" as const,
-    title: { display: !!texte, text: texte ?? "", color: "#64748b", font: { size: 10, weight: "bold" as const } },
-    grid: { color: "rgba(148,163,184,0.18)" },
+    title: { display: !!texte, text: texte ?? "", color: (themeSombreActif() ? ENCRES_SOMBRE : ENCRES_CLAIR).texteSecondaire, font: { size: 11, weight: 500 as const } },
+    grid: { color: (themeSombreActif() ? ENCRES_SOMBRE : ENCRES_CLAIR).grille },
     border: { display: false },
-    ticks: { color: "#64748b", font: { size: 10 }, callback: (v: number | string) => formaterCompact(Number(v)) },
+    ticks: { color: (themeSombreActif() ? ENCRES_SOMBRE : ENCRES_CLAIR).texteSecondaire, font: { size: 11 }, callback: (v: number | string) => formaterCompact(Number(v)) },
   });
   return {
     responsive: true,
@@ -401,7 +517,7 @@ function creerOptionsNuage(g: GraphiqueEpingle): ChartOptions<"scatter"> {
       legend: {
         display: (g.nuage?.series.length ?? 0) > 1 || !!g.nuage?.droite,
         position: "top" as const,
-        labels: { boxWidth: 10, boxHeight: 8, pointStyleWidth: 14, usePointStyle: true, color: "#64748b", font: { size: 11, weight: "bold" as const } },
+        labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true, pointStyle: "circle" as const, padding: 14, color: (themeSombreActif() ? ENCRES_SOMBRE : ENCRES_CLAIR).texte, font: { size: 11, weight: 500 as const } },
       },
       datalabels: { display: false },
       tooltip: {
@@ -658,7 +774,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
           labels: cles.map((l) => (granularite ? libellePeriode(l) : l)),
           filtresClic: cles.map((l) => filtrePourPoint(r.x, l, granularite)),
           datasets: r.mesures.map((m, k) => {
-            const couleur = PALETTE[k % PALETTE.length];
+            const couleur = couleurSerie(k);
             return {
               label: nomLisible(m),
               data: garder(aligne.donnees[k]),
@@ -684,7 +800,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
           titre: `Carte géographique — ${spec.x}`,
           type: "Carte",
           labels: [],
-          datasets: [{ label: "Occurrences", data: [], backgroundColor: "#2563eb" }],
+          datasets: [{ label: "Occurrences", data: [], backgroundColor: COULEUR_PRINCIPALE }],
         },
       };
     }
@@ -741,7 +857,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
               ? { colonne: spec.x, operateur: "entre" as const, valeur: c.minObserve, valeurFin: c.maxObserve }
               : null
           ),
-          datasets: [{ label: "Nombre de lignes", data: h.classes.map((c) => c.effectif), backgroundColor: "#2563eb", borderRadius: 2, borderWidth: 0 }],
+          datasets: [{ label: "Nombre de lignes", data: h.classes.map((c) => c.effectif), backgroundColor: COULEUR_PRINCIPALE, borderRadius: 2, borderWidth: 0 }],
           axes: { x: spec.x, y: "Nombre de lignes" },
           constats: expliquerHistogramme(h, spec.x),
           indicateurs: [
@@ -789,7 +905,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
           labels: libelles,
           filtresClic: c.axe.map((a) => filtrePourPoint(spec.x, a.cle, c.granularite)),
           datasets: [
-            { type: "bar", label: nomBarres, data: c.barres, backgroundColor: "#2563eb", borderRadius: 4, borderWidth: 0, yAxisID: "y", order: 1 },
+            { type: "bar", label: nomBarres, data: c.barres, backgroundColor: COULEUR_PRINCIPALE, borderRadius: 4, borderWidth: 0, yAxisID: "y", order: 1 },
             {
               type: "line",
               label: nomCourbe,
@@ -879,7 +995,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
           filtresClic: v.axe.map((a) => filtrePourPoint(spec.x, a.cle, v.granularite)),
           empile: empiler,
           datasets: v.series.map((serie, i) => {
-            const couleur = PALETTE[i % PALETTE.length];
+            const couleur = couleurSerie(i);
             return {
               label: serie.nom,
               data: serie.donnees,
@@ -1012,15 +1128,39 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
     else ajouterFiltre(f);
   }
 
-  // Indicateurs clés : recalculés sur les données filtrées
+  // Indicateurs clés : recalculés sur les données filtrées. Avec une colonne de dates, chaque carte montre aussi
+  // la tendance (12 dernières périodes) et l'écart entre la dernière période et la précédente, en les nommant.
   const indicateurs = useMemo(() => {
-    const cartes: { titre: string; texte: string; complet: string; detail: string; perso?: boolean }[] = [
-      { titre: "Lignes", texte: formaterCompact(corps.length), complet: formaterComplet(corps.length), detail: "enregistrements" },
+    const colTemps = colonnesTemporelles[0];
+    const tendance = (colonne: string | null, agregation: Agregation, evaluer?: (lignes: Cellule[][]) => number | null): Tendance | undefined => {
+      if (!colTemps) return undefined;
+      const serie = calculerSerie(entetes, corps, colTemps, colonne, { agregation, tri: "chronologique", evaluer });
+      if (!serie.temporel) return undefined;
+      const points = serie.points.filter((p) => p.valeur !== null).slice(-12);
+      if (points.length < 3) return undefined;
+      const [avant, dernier] = points.slice(-2);
+      const variation = avant.valeur ? ((dernier.valeur! - avant.valeur) / Math.abs(avant.valeur)) * 100 : null;
+      return {
+        valeurs: points.map((p) => p.valeur as number),
+        variation,
+        periodes: `${libellePeriode(dernier.label)} vs ${libellePeriode(avant.label)}`,
+      };
+    };
+
+    const cartes: CarteIndicateur[] = [
+      { titre: "Lignes", texte: formaterCompact(corps.length), complet: formaterComplet(corps.length), detail: "enregistrements", tendance: tendance(null, "Nombre") },
     ];
     // Vos mesures d'abord (7 au plus), puis des indicateurs automatiques pour compléter une rangée de 4
     for (const m of mesures.slice(0, 7)) {
       const v = calculateur.calculerOuVide(m, corps);
-      cartes.push({ titre: m.nom, texte: formaterMesure(v, m), complet: `${m.nom} = ${m.formule}`, detail: "votre mesure", perso: true });
+      cartes.push({
+        titre: m.nom,
+        texte: formaterMesure(v, m),
+        complet: `${m.nom} = ${m.formule}`,
+        detail: "votre mesure",
+        perso: true,
+        tendance: tendance(null, "Nombre", (lignes) => calculateur.calculerOuVide(m, lignes)),
+      });
     }
     for (const col of colonnesMesurables.filter((c) => !estPseudoMesure(c)).slice(0, Math.max(0, 4 - cartes.length))) {
       const idx = entetes.indexOf(col);
@@ -1036,10 +1176,16 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
       if (!n) continue;
       const enSomme = operationPour(col) === "somme";
       const valeur = enSomme ? somme : somme / n;
-      cartes.push({ titre: col, texte: formaterCompact(valeur), complet: formaterComplet(valeur), detail: enSomme ? "total" : "moyenne" });
+      cartes.push({
+        titre: col,
+        texte: formaterCompact(valeur),
+        complet: formaterComplet(valeur),
+        detail: enSomme ? "total" : "moyenne",
+        tendance: tendance(col, enSomme ? "Somme" : "Moyenne"),
+      });
     }
     return cartes;
-  }, [corps, entetes, colonnesMesurables, mesures, calculateur]);
+  }, [corps, entetes, colonnesMesurables, colonnesTemporelles, mesures, calculateur]);
 
   return (
     <div className="space-y-6">
@@ -1047,15 +1193,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
       {corps.length > 0 && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {indicateurs.map((k) => (
-            <div
-              key={k.titre}
-              className={`bg-white dark:bg-slate-900 border rounded-2xl px-4 py-3 shadow-sm ${k.perso ? "border-indigo-200 dark:border-indigo-900" : "border-slate-200 dark:border-slate-800"}`}
-              title={k.complet}
-            >
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">{k.titre}</p>
-              <p className={`text-xl font-bold tabular-nums truncate ${k.perso ? "text-indigo-700 dark:text-indigo-300" : "text-slate-900 dark:text-white"}`}>{k.texte}</p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">{k.detail}</p>
-            </div>
+            <TuileIndicateur key={k.titre} carte={k} />
           ))}
         </div>
       )}
@@ -1183,7 +1321,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                       {g.type === "Courbe" || g.type === "Aires" ? (
                         <Line aria-label={descriptionGraphique(g)} data={donneesGraphique<"line">(g)} options={creerOptionsChart<"line">(g, nbPoints, (i) => basculerFiltre(g, i))} />
                       ) : g.type === "Anneau" ? (
-                        <Doughnut aria-label={descriptionGraphique(g)} data={donneesGraphique<"doughnut">(g)} options={{ ...creerOptionsChart<"doughnut">(g, nbPoints, (i) => basculerFiltre(g, i)), cutout: "62%" }} />
+                        <Doughnut aria-label={descriptionGraphique(g)} data={donneesGraphique<"doughnut">(g)} options={{ ...creerOptionsChart<"doughnut">(g, nbPoints, (i) => basculerFiltre(g, i)), cutout: "64%" }} plugins={[TOTAL_AU_CENTRE]} />
                       ) : (
                         <Bar aria-label={descriptionGraphique(g)} data={donneesGraphique<"bar">(g)} options={creerOptionsChart<"bar">(g, nbPoints, (i) => basculerFiltre(g, i))} />
                       )}
@@ -1527,7 +1665,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                         )}
                         {g.type === "Camembert" && <Pie aria-label={descriptionGraphique(g)} data={donneesGraphique<"pie">(g)} options={creerOptionsChart<"pie">(g, nbPoints, (i) => basculerFiltre(g, i))} />}
                         {g.type === "Anneau" && (
-                          <Doughnut aria-label={descriptionGraphique(g)} data={donneesGraphique<"doughnut">(g)} options={{ ...creerOptionsChart<"doughnut">(g, nbPoints, (i) => basculerFiltre(g, i)), cutout: "62%" }} />
+                          <Doughnut aria-label={descriptionGraphique(g)} data={donneesGraphique<"doughnut">(g)} options={{ ...creerOptionsChart<"doughnut">(g, nbPoints, (i) => basculerFiltre(g, i)), cutout: "64%" }} plugins={[TOTAL_AU_CENTRE]} />
                         )}
                       </div>
                     )}
@@ -1544,6 +1682,80 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
   );
 }
 
+interface Tendance {
+  valeurs: number[];
+  /** Écart en % entre la dernière période et la précédente (null si la précédente vaut 0). */
+  variation: number | null;
+  /** « déc. 2025 vs nov. 2025 » */
+  periodes: string;
+}
+
+interface CarteIndicateur {
+  titre: string;
+  texte: string;
+  complet: string;
+  detail: string;
+  perso?: boolean;
+  tendance?: Tendance;
+}
+
+/** Mini-courbe des dernières périodes : gris discret, dernier point en couleur. */
+function MiniCourbe({ valeurs }: { valeurs: number[] }) {
+  const l = 96;
+  const h = 32;
+  const min = Math.min(...valeurs);
+  const max = Math.max(...valeurs);
+  const etendue = max - min || 1;
+  const pts = valeurs.map((v, i) => [2 + (i * (l - 4)) / Math.max(1, valeurs.length - 1), h - 3 - ((v - min) / etendue) * (h - 6)] as const);
+  const [xd, yd] = pts[pts.length - 1];
+  return (
+    <svg width={l} height={h} viewBox={`0 0 ${l} ${h}`} aria-hidden="true" className="shrink-0 overflow-visible">
+      <polyline points={pts.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" className="text-slate-300 dark:text-slate-600" />
+      <circle cx={xd} cy={yd} r={3.5} className="fill-blue-600 dark:fill-blue-400 stroke-white dark:stroke-slate-900" strokeWidth={1.5} />
+    </svg>
+  );
+}
+
+/** Chiffre clé façon tableau de bord : valeur, variation nommée (▲ / ▼, jamais la couleur seule) et tendance. */
+function TuileIndicateur({ carte: k }: { carte: CarteIndicateur }) {
+  const v = k.tendance?.variation;
+  const hausse = v !== null && v !== undefined && v > 0.05;
+  const baisse = v !== null && v !== undefined && v < -0.05;
+  return (
+    <div
+      className={`bg-white dark:bg-slate-900 border rounded-2xl px-4 py-3.5 shadow-sm min-w-0 ${k.perso ? "border-indigo-200 dark:border-indigo-900" : "border-slate-200 dark:border-slate-800"}`}
+      title={k.complet}
+    >
+      <p className="text-xs font-medium text-slate-600 dark:text-slate-400 truncate">{k.titre}</p>
+      <div className="mt-1 flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <p className={`text-2xl font-bold tabular-nums tracking-tight truncate ${k.perso ? "text-indigo-700 dark:text-indigo-300" : "text-slate-900 dark:text-white"}`}>{k.texte}</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">{k.detail}</p>
+        </div>
+        {k.tendance && <MiniCourbe valeurs={k.tendance.valeurs} />}
+      </div>
+      {k.tendance && v !== null && v !== undefined && (
+        <p className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <span
+            className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold tabular-nums ${
+              hausse
+                ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                : baisse
+                  ? "bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300"
+                  : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+            }`}
+          >
+            <span aria-hidden="true">{hausse ? "▲" : baisse ? "▼" : "■"}</span>
+            {hausse ? "+" : ""}
+            {formaterComplet(Math.round(v * 10) / 10)} %
+          </span>
+          <span className="truncate">{k.tendance.periodes}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ExplicationDetailleeGraphique({
   graphique,
   nomFichier,
@@ -1552,6 +1764,7 @@ function ExplicationDetailleeGraphique({
   nomFichier?: string;
 }) {
   const [syntheseDecisionnelle, setSyntheseDecisionnelle] = useState<string | null>(null);
+  const [detailOuvert, setDetailOuvert] = useState(false);
   const [chargement, setChargement] = useState<boolean>(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -1660,12 +1873,25 @@ N'invente aucun chiffre, aucune cause et aucun contexte absents des données ; n
         </button>
       </div>
 
-      <BlocInterpretation
-        guide={interpretation?.guide}
-        constats={[...analyse.lignes, ...(interpretation?.complements ?? [])]}
-        resume={interpretation?.resume}
-        pistes={interpretation?.pistes}
-      />
+      {/* « En clair » toujours visible ; le détail se déplie (et s'imprime toujours dans le rapport PDF) */}
+      {interpretation?.resume && <BlocInterpretation resume={interpretation.resume} />}
+      <div className={detailOuvert ? "" : "hidden print:block"}>
+        <BlocInterpretation
+          guide={interpretation?.guide}
+          constats={[...analyse.lignes, ...(interpretation?.complements ?? [])]}
+          resume={null}
+          pistes={interpretation?.pistes}
+        />
+      </div>
+      <button
+        type="button"
+        onClick={() => setDetailOuvert((o) => !o)}
+        aria-expanded={detailOuvert}
+        className="no-print print:hidden inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+      >
+        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${detailOuvert ? "rotate-180" : ""}`} aria-hidden="true" />
+        {detailOuvert ? "Masquer le détail" : `Voir le détail (${analyse.lignes.length + (interpretation?.complements?.length ?? 0)} constats${interpretation?.pistes?.length ? `, ${interpretation.pistes.length} pistes` : ""})`}
+      </button>
 
       {syntheseDecisionnelle && (
         <div className="mt-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">

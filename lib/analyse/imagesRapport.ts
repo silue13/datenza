@@ -2,6 +2,7 @@
  * Redessine hors écran les graphiques de l'analyse pour les insérer dans le rapport Word (navigateur uniquement).
  * Fond blanc, haute résolution, sans animation ; les cartes géographiques ne sont pas reproduites.
  */
+import { couleurSerie } from "./themeGraphique";
 import type { GraphiqueEpingle } from "../../app/context/DataContext";
 import type { ImageRapport } from "./exportWord";
 
@@ -66,7 +67,7 @@ export async function rendreGraphiques(graphiques: GraphiqueEpingle[]): Promise<
             datasets: g.nuage.series.map((s, i) => ({
               label: s.nom,
               data: s.points,
-              backgroundColor: ["#2563eb", "#d97706", "#059669", "#dc2626", "#7c3aed"][i % 5],
+              backgroundColor: couleurSerie(i),
               pointRadius: 3,
             })),
           }
