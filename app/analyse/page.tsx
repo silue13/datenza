@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -16,6 +16,7 @@ import BlocSecurise from "../components/BlocSecurise";
 import { ETAPES_ANALYSE, PanneauEtape, RailEtapes } from "../components/EtapesAnalyse";
 import { estVersionPerimee, rechargerPourNouvelleVersion } from "../../lib/erreurs";
 import { formaterP } from "../../lib/analyse/inference";
+import { preparerImpression, terminerImpression } from "../../lib/analyse/impression";
 import ModeleDonnees from "../components/ModeleDonnees";
 import { exporterRapportPowerPoint, type BlocRapportExport, type DonneesExportPptx, type GraphiqueExport } from "../../lib/analyse/exportPptx";
 import { exporterExcelExecutive } from "../../lib/analyse/exportExcel";
@@ -190,6 +191,15 @@ function calculerStatsComplet(nums: number[]) {
   };
 }
 
+/**
+ * Taux de remplissage arrondi à deux décimales, sans jamais afficher 100 % tant qu'une cellule est vide :
+ * 8 cellules vides sur 52 696 donnaient « 100 % · aucune cellule vide » alors que la synthèse les signalait.
+ */
+function arrondirCompletude(pourcentage: number): number {
+  if (pourcentage >= 100) return 100;
+  return Math.min(99.99, Math.round(pourcentage * 100) / 100);
+}
+
 function expliquerCorrelationSimple(colA: string, colB: string, r: number): string {
   // Mots entiers : « Montant » ou « Quantité » contiennent « an » sans être des axes de temps
   const MOTS_TEMPS = ["annee", "annees", "date", "mois", "trimestre", "semaine", "exercice", "an", "periode", "indicateur"];
@@ -208,7 +218,8 @@ function expliquerCorrelationSimple(colA: string, colB: string, r: number): stri
     return `Trajectoire neutre : « ${colMesure} » ne présente pas de dynamique linéaire nette au cours de « ${colTemps} ».`;
   }
 
-  if (r >= 0.7) {
+  // Mêmes seuils que l'étiquette affichée sur la carte (« forte » dès 0,6)
+  if (r >= 0.6) {
     return `Forte synergie directe : lorsque « ${colA} » augmente, « ${colB} » progresse presque proportionnellement.`;
   }
   if (r >= 0.3) {
@@ -217,7 +228,7 @@ function expliquerCorrelationSimple(colA: string, colB: string, r: number): stri
   if (r > -0.3) {
     return `Indépendance statistique : les variations de « ${colA} » n'ont pas d'impact linéaire perceptible sur « ${colB} ».`;
   }
-  if (r > -0.7) {
+  if (r > -0.6) {
     return `Liaison négative modérée : une hausse de « ${colA} » s'accompagne d'un recul de « ${colB} ».`;
   }
   return `Forte relation inverse : une progression de « ${colA} » entraîne une baisse systématique de « ${colB} ».`;
@@ -424,7 +435,7 @@ export default function AnalysePage() {
       });
     });
 
-    return totalCellules ? Math.round((totalRemplies / totalCellules) * 100) : 100;
+    return totalCellules ? arrondirCompletude((totalRemplies / totalCellules) * 100) : 100;
   }, [corps, noms, entetes]);
 
   const statsGlobalesMulti = useMemo(() => {
@@ -635,9 +646,21 @@ export default function AnalysePage() {
     document.querySelectorAll("details").forEach((el) => el.setAttribute("open", "true"));
     // Laisse à la carte le temps de se dessiner avant l'impression
     setTimeout(() => {
+      // Thème clair et graphiques figés en image juste avant l'impression (voir lib/analyse/impression.ts)
+      preparerImpression();
       window.print();
     }, 700);
   };
+
+  // Ctrl+P / menu du navigateur : même préparation que le bouton, puis retour à l'état d'origine
+  useEffect(() => {
+    window.addEventListener("beforeprint", preparerImpression);
+    window.addEventListener("afterprint", terminerImpression);
+    return () => {
+      window.removeEventListener("beforeprint", preparerImpression);
+      window.removeEventListener("afterprint", terminerImpression);
+    };
+  }, []);
 
   // Liste exacte des graphiques du PowerPoint : même contenu et même ordre qu'à l'écran
   const graphiquesPourPptx = useMemo(() => {
@@ -938,8 +961,10 @@ Ne mets ni introduction ni conclusion.`;
 
   const tauxCompletude =
     estBenchmarkActif && statsGlobalesMulti
-      ? Math.round(statsGlobalesMulti.resumeSources.reduce((a, b) => a + b.completude, 0) / (sourcesFichiers.length || 1))
+      ? arrondirCompletude(statsGlobalesMulti.resumeSources.reduce((a, b) => a + b.completude, 0) / (sourcesFichiers.length || 1))
       : completudeGlobale;
+  const detailCompletude =
+    tauxCompletude >= 100 ? "aucune cellule vide" : `${(Math.round((100 - tauxCompletude) * 100) / 100).toLocaleString("fr-FR")} % de cellules vides`;
   const nbFaits = estBenchmarkActif
     ? syntheseComparativeCards.length
     : rapportActif.filter((b) => !(b.type === "mesure" && (resultatActif?.mesures?.length ?? 0) > 0)).length;
@@ -973,7 +998,7 @@ Ne mets ni introduction ni conclusion.`;
             {estBenchmarkActif ? `Comparaison de ${sourcesFichiers.length} fichiers` : `Analyse de « ${nettoyerNomAffichage(nomFichier) || "vos données"} »`}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            {fmt(corps.length)} lignes et {noms.length} colonnes, {tauxCompletude >= 100 ? "aucune cellule vide" : `${100 - tauxCompletude} % de cellules vides`}.
+            {fmt(corps.length)} lignes et {noms.length} colonnes, {detailCompletude}.
           </p>
           {estBenchmarkActif && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -1046,8 +1071,8 @@ Ne mets ni introduction ni conclusion.`;
               />
               <Indicateur
                 libelle="Remplissage"
-                valeur={`${tauxCompletude} %`}
-                detail={tauxCompletude >= 100 ? "aucune cellule vide" : `${100 - tauxCompletude} % de cellules vides`}
+                valeur={`${tauxCompletude.toLocaleString("fr-FR")} %`}
+                detail={detailCompletude}
                 ton={tauxCompletude >= 100 ? "bon" : "alerte"}
               />
               {estBenchmarkActif && <Indicateur libelle="Fichiers comparés" valeur={String(sourcesFichiers.length)} detail={`référence : ${nettoyerNomAffichage(refSource)}`} />}
