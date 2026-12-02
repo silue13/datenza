@@ -1,7 +1,13 @@
 import type { NextConfig } from "next";
 import { enTetesSecurite } from "./lib/securite/enTetes";
 
+// Version du site, différente à chaque mise en ligne : sert à renouveler le cache hors ligne (public/sw.js)
+const versionSite = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || String(Date.now());
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_VERSION_SITE: versionSite,
+  },
   /* Vos options habituelles */
   experimental: {
     agentFeedback: true,
@@ -26,6 +32,14 @@ const nextConfig: NextConfig = {
           developpement: process.env.NODE_ENV === "development",
           apercuVercel: process.env.VERCEL_ENV === "preview",
         }),
+      },
+      {
+        // Le service worker doit toujours être relu sur le serveur, sinon les mises à jour n'arrivent pas
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
       },
     ];
   },

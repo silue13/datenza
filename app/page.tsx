@@ -52,6 +52,7 @@ export default function HomePage() {
     setRapport,
     setResultat,
     source: sourceActive,
+    enregistrerMaintenant,
   } = useData();
 
   const [pageIndex, setPageIndex] = useState<number>(0);
@@ -237,6 +238,8 @@ export default function HomePage() {
       const res = await enArrierePlan({ type: "analyser", entetes, corps, choisies });
       setResultat(res);
       setRapport(genererRapport(res));
+      // Hors ligne, Next.js recharge la page entière : les données doivent être enregistrées avant
+      if (!navigator.onLine) await enregistrerMaintenant();
       router.push("/analyse");
     } catch (e) {
       setErreurImport(e instanceof Error ? e.message : "L'analyse a échoué.");

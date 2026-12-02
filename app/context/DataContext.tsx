@@ -181,6 +181,11 @@ interface DataContextType {
   mesures: DefinitionMesure[];
   enregistrerMesure: (mesure: DefinitionMesure) => void;
   supprimerMesure: (id: string) => void;
+  /**
+   * Enregistre tout de suite l'état dans le navigateur (sans attendre le délai habituel) et rend la main une fois fait.
+   * À appeler avant un changement de page hors ligne : Next.js recharge alors la page entière.
+   */
+  enregistrerMaintenant: () => Promise<void>;
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
@@ -212,6 +217,10 @@ export function DataProvider({ children, etatInitial, lectureSeule = false }: Da
   const [relations, setRelations] = useState<Relation[]>([]);
   const [diagnosticsModele, setDiagnosticsModele] = useState<DiagnosticRelation[]>([]);
   const [mesures, setMesures] = useState<DefinitionMesure[]>([]);
+  // Sauvegarde immédiate demandée (enregistrerMaintenant) : compteur qui relance l'effet de sauvegarde
+  const [demandesSauvegarde, setDemandesSauvegarde] = useState(0);
+  const attentesSauvegarde = useRef<(() => void)[]>([]);
+  const sauvegardeDifferee = useRef<{ minuteur: ReturnType<typeof setTimeout>; etat: EtatPersiste } | null>(null);
 
   // Recalcule le jeu de données affiché : sources → colonnes reliées → colonnes calculées → filtres
   function regenererDonnees(
@@ -551,32 +560,67 @@ export function DataProvider({ children, etatInitial, lectureSeule = false }: Da
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sauvegarde automatique
+  // Sauvegarde automatique (600 ms après la dernière modification, ou tout de suite si demandé)
   useEffect(() => {
-    if (!restaurationTerminee || lectureSeule) return;
+    const libererAttentes = () => attentesSauvegarde.current.splice(0).forEach((f) => f());
+    if (!restaurationTerminee || lectureSeule) {
+      libererAttentes();
+      return;
+    }
     if (!sources.corps.length) {
-      void effacerEtat();
+      void effacerEtat().finally(libererAttentes);
+      return;
+    }
+    const etat: EtatPersiste = {
+      nomFichier,
+      sources,
+      choisies,
+      rapport,
+      resultat,
+      graphiquesEpingles,
+      filtresActifs,
+      definitionsCalculs,
+      projet: projetCourant,
+      source,
+      tablesReference,
+      relations,
+      mesures,
+    };
+    if (attentesSauvegarde.current.length) {
+      void sauvegarderEtat(etat).finally(libererAttentes);
       return;
     }
     const minuteur = setTimeout(() => {
-      void sauvegarderEtat({
-        nomFichier,
-        sources,
-        choisies,
-        rapport,
-        resultat,
-        graphiquesEpingles,
-        filtresActifs,
-        definitionsCalculs,
-        projet: projetCourant,
-        source,
-        tablesReference,
-        relations,
-        mesures,
-      });
+      sauvegardeDifferee.current = null;
+      void sauvegarderEtat(etat);
     }, 600);
-    return () => clearTimeout(minuteur);
-  }, [restaurationTerminee, lectureSeule, nomFichier, sources, choisies, rapport, resultat, graphiquesEpingles, filtresActifs, definitionsCalculs, projetCourant, source, tablesReference, relations, mesures]);
+    sauvegardeDifferee.current = { minuteur, etat };
+    return () => {
+      clearTimeout(minuteur);
+      sauvegardeDifferee.current = null;
+    };
+  }, [demandesSauvegarde, restaurationTerminee, lectureSeule, nomFichier, sources, choisies, rapport, resultat, graphiquesEpingles, filtresActifs, definitionsCalculs, projetCourant, source, tablesReference, relations, mesures]);
+
+  // Page fermée ou rechargée avant la fin du délai : on tente d'enregistrer la dernière version
+  useEffect(() => {
+    const surDepart = () => {
+      const enAttente = sauvegardeDifferee.current;
+      if (!enAttente) return;
+      clearTimeout(enAttente.minuteur);
+      sauvegardeDifferee.current = null;
+      void sauvegarderEtat(enAttente.etat);
+    };
+    window.addEventListener("pagehide", surDepart);
+    return () => window.removeEventListener("pagehide", surDepart);
+  }, []);
+
+  function enregistrerMaintenant(): Promise<void> {
+    return new Promise((resoudre) => {
+      attentesSauvegarde.current.push(resoudre);
+      setDemandesSauvegarde((n) => n + 1);
+      setTimeout(resoudre, 5000); // filet de sécurité : ne jamais bloquer l'interface
+    });
+  }
 
   function supprimerDonnees() {
     setNomFichier("");
@@ -704,6 +748,7 @@ export function DataProvider({ children, etatInitial, lectureSeule = false }: Da
         mesures,
         enregistrerMesure,
         supprimerMesure,
+        enregistrerMaintenant,
         setChoisies,
         setRapport,
         setResultat,

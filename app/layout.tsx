@@ -7,6 +7,7 @@ import { DataProvider } from "./context/DataContext";
 import { AuthProvider } from "./context/AuthContext";
 import ThemeInit from "./components/ThemeInit";
 import PwaUpdater from "./components/PwaUpdater";
+import BandeauHorsLigne from "./components/BandeauHorsLigne";
 import VerificateurMiseAJour from "./components/VerificateurMiseAJour";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
         <ThemeInit />
         <PwaUpdater />
+        <BandeauHorsLigne />
         <VerificateurMiseAJour />
         <AuthProvider>
         <DataProvider>

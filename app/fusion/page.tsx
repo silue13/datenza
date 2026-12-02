@@ -32,7 +32,7 @@ import { enArrierePlan } from "../../lib/travail/arrierePlan";
 
 export default function FusionNettoyagePage() {
   const router = useRouter();
-  const { chargerDonnees } = useData();
+  const { chargerDonnees, enregistrerMaintenant } = useData();
 
   const [fichiersBruts, setFichiersBruts] = useState<FichierEntree[]>([]);
   const [chargement, setChargement] = useState(false);
@@ -254,6 +254,8 @@ export default function FusionNettoyagePage() {
       rapportDynamique
     );
 
+    // Hors ligne, Next.js recharge la page entière : les données doivent être enregistrées avant
+    if (!navigator.onLine) await enregistrerMaintenant();
     router.push("/analyse");
   };
 
