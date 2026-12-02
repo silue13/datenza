@@ -124,7 +124,7 @@ export function PanneauEtape({
       role="tabpanel"
       id={`etape-${etape.id}`}
       aria-labelledby={`onglet-${etape.id}`}
-      className={`${actif ? "" : "hidden"} ${imprimer ? "print:block" : "print:hidden"} space-y-4 sm:space-y-5 print:space-y-3 print:pt-4`}
+      className={`${actif ? "" : "hidden"} ${imprimer ? "panneau-imprimable print:block" : "print:hidden"} space-y-4 sm:space-y-5 print:space-y-3 print:pt-4`}
     >
       {/* Pas de <header> : la feuille d'impression masque les en-têtes, et ce titre doit figurer dans le PDF */}
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">

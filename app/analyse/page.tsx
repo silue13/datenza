@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import ModulePrevisions from "../components/ModulePrevisions";
 import GraphiqueGenerateur from "../components/GraphiqueGenerateur";
 import TableauCroiseDynamique from "../components/TableauCroiseDynamique";
+import { preparerImpression } from "../../lib/impression";
 import BarreOutilsDonnees from "../components/BarreOutilsDonnees";
 import BandeauSource from "../components/BandeauSource";
 import TestsStatistiques from "../components/TestsStatistiques";
@@ -633,9 +634,9 @@ export default function AnalysePage() {
   const imprimerRapport = () => {
     setCarteDemandee(true);
     document.querySelectorAll("details").forEach((el) => el.setAttribute("open", "true"));
-    // Laisse à la carte le temps de se dessiner avant l'impression
+    // Laisse à la carte le temps de se dessiner, puis la remet sur son cadrage d'origine (même déplacée ou zoomée)
     setTimeout(() => {
-      window.print();
+      void preparerImpression().then(() => window.print());
     }, 700);
   };
 

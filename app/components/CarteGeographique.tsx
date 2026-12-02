@@ -92,6 +92,14 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
   // État stockant les composants Leaflet une fois le navigateur prêt
   const [leafletReady, setLeafletReady] = useState<ModulesCarte | null>(null);
 
+  // Image de la carte recadrée, imprimée à la place de la carte interactive ; effacée après l'impression
+  const [imageImpression, setImageImpression] = useState<string | null>(null);
+  useEffect(() => {
+    const effacer = () => setImageImpression(null);
+    window.addEventListener("afterprint", effacer);
+    return () => window.removeEventListener("afterprint", effacer);
+  }, []);
+
   // Chargement synchronisé unique de Leaflet côté client
   useEffect(() => {
     let actif = true;
@@ -618,6 +626,14 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
     );
   }
 
+  /** Avant l'impression, la carte recadrée est figée en image : le PDF montre le cadrage d'origine, tuiles comprises. */
+  const figerPourImpression = async (conteneur: HTMLElement) => {
+    const { canvas } = await capturerCarte(conteneur);
+    setImageImpression(canvas.toDataURL("image/png"));
+    // Laisse au navigateur le temps de décoder l'image avant d'ouvrir l'impression
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 50)));
+  };
+
   const titreCarte = estFormatMatriciel
     ? `Cartographie des Stations (${colonnesEnTetesGeographiques.length} pôles)`
     : `Carte géographique — ${colonneGeo}`;
@@ -779,7 +795,11 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
       </div>
 
       {/* Rendu Leaflet Sécurisé (zéro conflit d'instance) */}
-      <div className="h-72 sm:h-96 w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 relative z-0">
+      {imageImpression && (
+        // eslint-disable-next-line @next/next/no-img-element -- image locale (data:) générée juste avant l'impression
+        <img src={imageImpression} alt={titreCarte} className="hidden print:block w-full h-auto rounded-lg border border-slate-200" />
+      )}
+      <div className={`cadre-carte-leaflet ${imageImpression ? "print:hidden" : ""} h-72 sm:h-96 w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 relative z-0`}>
         {!leafletReady ? (
           <div className="h-full w-full bg-slate-50 dark:bg-slate-900/50 flex flex-col items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400 animate-pulse">
             <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
@@ -802,7 +822,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
               crossOrigin="anonymous"
             />
 
-            <leafletReady.AjusterVue points={enZones ? CADRE_CI : points} />
+            <leafletReady.AjusterVue points={enZones ? CADRE_CI : points} onPreteAImprimer={figerPourImpression} />
 
             {enZones && (
               <leafletReady.GeoJSON

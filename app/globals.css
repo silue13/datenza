@@ -333,6 +333,20 @@ html {
   text-size-adjust: 100%;
 }
 
+/* Préparation de l'impression (lib/impression.ts) : l'étape qui contient la carte est affichée hors écran,
+   à la largeur imprimable d'une page A4 (190 mm) et à la hauteur imprimée, pour être recadrée puis figée en image. */
+.preparation-impression section.panneau-imprimable.hidden:has(.cadre-carte-leaflet) {
+  display: block !important;
+  position: absolute !important;
+  left: -10000px !important;
+  top: 0 !important;
+  width: 190mm !important;
+}
+
+.preparation-impression .cadre-carte-leaflet {
+  height: 220px !important;
+}
+
 /* ============================================================
    RÈGLES D'EXPORT PDF / IMPRESSION EXECUTIVE DATENZA
    ============================================================ */
@@ -441,6 +455,11 @@ html {
   /* 6. Hauteurs proportionnées pour les visuels */
   canvas {
     max-height: 200px !important;
+  }
+
+  /* Le cadre de la carte suit la hauteur imprimée (sinon un grand vide reste sous la carte) */
+  .cadre-carte-leaflet {
+    height: 220px !important;
   }
 
   .leaflet-container {

@@ -137,6 +137,9 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
   const [sourceRefChoisie, setSourceRefChoisie] = useState<string>("");
   const [sourceCibleChoisie, setSourceCibleChoisie] = useState<string>("");
 
+  // Le tableau n'entre dans le PDF que si l'utilisateur l'a réglé : le tableau proposé par défaut n'y figure pas.
+  const [regle, setRegle] = useState(false);
+
   const idxLigne = entetes.indexOf(colonneLigne);
   const idxColonne = entetes.indexOf(colonneColonne);
   const idxMesure = entetes.indexOf(colonneMesure);
@@ -147,6 +150,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
   // Inverser instantanément Lignes et Colonnes
   const intervertirDimensions = () => {
     if (!colonneColonne) return;
+    setRegle(true);
     const temp = colonneLigne;
     setColonneLigne(colonneColonne);
     setColonneColonne(temp);
@@ -382,7 +386,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
   }, [estComparatifActif, colRef, colCible, totauxColonnes, modalitesColonnes, modalitesLignes, grille, agregation]);
 
   return (
-    <div className="bloc-tdc-print print-eviter-coupure bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-5 shadow-sm">
+    <div className={`${regle ? "" : "print:hidden"} bloc-tdc-print print-eviter-coupure bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-5 shadow-sm`}>
       {/* En-tête exécutif */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
         <div className="flex items-center gap-2.5">
@@ -462,7 +466,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
       <div className="no-print print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
         <div>
           <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-1">Lignes (Dimension)</span>
-          <select aria-label="Lignes (Dimension)" value={colonneLigne} onChange={(e) => setColonneLigne(e.target.value)} className={selectClasse}>
+          <select aria-label="Lignes (Dimension)" value={colonneLigne} onChange={(e) => { setRegle(true); setColonneLigne(e.target.value); }} className={selectClasse}>
             {colonnesSansSource.map((h) => (
               <option key={h} value={h}>
                 {h}
@@ -473,7 +477,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
 
         <div>
           <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-1">Colonnes (Croisement)</span>
-          <select aria-label="Colonnes (Croisement)" value={colonneColonne} onChange={(e) => setColonneColonne(e.target.value)} className={selectClasse}>
+          <select aria-label="Colonnes (Croisement)" value={colonneColonne} onChange={(e) => { setRegle(true); setColonneColonne(e.target.value); }} className={selectClasse}>
             <option value="">(Aucune - Vue synthétique)</option>
             {entetes.map((h) => (
               <option key={h} value={h}>
@@ -487,7 +491,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
           <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-1">Mesure calculée</span>
           <select aria-label="Mesure calculée"
             value={colonneMesure}
-            onChange={(e) => setColonneMesure(e.target.value)}
+            onChange={(e) => { setRegle(true); setColonneMesure(e.target.value); }}
             disabled={agregation === "Nombre"}
             className={`${selectClasse} disabled:opacity-40`}
           >
@@ -503,7 +507,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
           <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-1">Opération</span>
           <select aria-label="Opération"
             value={agregation}
-            onChange={(e) => setAgregation(e.target.value as AgregationTCD)}
+            onChange={(e) => { setRegle(true); setAgregation(e.target.value as AgregationTCD); }}
             className={selectClasse}
           >
             <option value="Somme">Somme cumulée</option>
@@ -523,7 +527,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
               <span className="font-semibold text-blue-950 dark:text-blue-200">Base Réf :</span>
               <select aria-label="Base Réf"
                 value={colRef}
-                onChange={(e) => setSourceRefChoisie(e.target.value)}
+                onChange={(e) => { setRegle(true); setSourceRefChoisie(e.target.value); }}
                 className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 rounded-lg px-2 py-1 font-bold text-blue-700 dark:text-blue-300 text-xs"
               >
                 {modalitesColonnes.map((c) => (
@@ -538,7 +542,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
               <span className="font-semibold text-blue-950 dark:text-blue-200">Cible :</span>
               <select aria-label="Cible"
                 value={colCible}
-                onChange={(e) => setSourceCibleChoisie(e.target.value)}
+                onChange={(e) => { setRegle(true); setSourceCibleChoisie(e.target.value); }}
                 className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 rounded-lg px-2 py-1 font-bold text-blue-600 dark:text-blue-400 text-xs"
               >
                 {modalitesColonnes
@@ -556,7 +560,7 @@ export default function TableauCroiseDynamique({ entetes, corps, onAjouterPptx }
             <input
               type="checkbox"
               checked={afficherEcarts}
-              onChange={(e) => setAfficherEcarts(e.target.checked)}
+              onChange={(e) => { setRegle(true); setAfficherEcarts(e.target.checked); }}
               className="rounded text-blue-600 dark:text-blue-400 focus:ring-blue-500"
             />
             Afficher les écarts (Δ)
