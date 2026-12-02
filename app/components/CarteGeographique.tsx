@@ -8,6 +8,12 @@ import { parseNombre, type Cellule, estValeurVide, arrondir } from "../../lib/an
 import { useData, type GraphiqueEpingle } from "../context/DataContext";
 import type { Feature } from "geojson";
 import type { Layer, Path } from "leaflet";
+import BoutonImage from "./BoutonImage";
+import { ordonnerMesures } from "../../lib/analyse/mesures";
+import BlocInterpretation from "./BlocInterpretation";
+import { guideLecture, interpreterGraphique } from "../../lib/analyse/interpretation";
+import { capturerCarte } from "../../lib/analyse/imageCarte";
+import { telechargerVisuelEnImage } from "../../lib/analyse/imageGraphique";
 
 /** Composants Leaflet chargés à la demande (types seulement : le chargement reste différé). */
 interface ModulesCarte {
@@ -80,7 +86,7 @@ function estDansFrontieresCI(lat: number, lng: number): boolean {
 }
 
 export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Props) {
-  const { graphiquesEpingles, epinglerGraphique } = useData();
+  const { graphiquesEpingles, epinglerGraphique, nomFichier } = useData();
 
   // État stockant les composants Leaflet une fois le navigateur prêt
   const [leafletReady, setLeafletReady] = useState<ModulesCarte | null>(null);
@@ -196,7 +202,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
       });
   }, [entetes, corps]);
 
-  const [colonneMesure, setColonneMesure] = useState<string>(colonnesNumeriques[0] || "");
+  const [colonneMesure, setColonneMesure] = useState<string>(ordonnerMesures(colonnesNumeriques)[0] || "");
   const [agregation, setAgregation] = useState<AgregationCarte>("Somme");
   const [externes, setExternes] = useState<Record<string, { lat: number; lng: number } | null>>({});
   const demandes = useRef(new Set<string>());
@@ -368,7 +374,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
     return [...parLieu.values()];
   }, [estFormatMatriciel, colonnesEnTetesGeographiques, entetes, corps, periodeChoisie, colonneGeo, colonneMesure]);
 
-  const { niveau, nbDirects } = useMemo(() => detecterNiveau(lieuxAgreges.map((l) => l.nom)), [lieuxAgreges]);
+  const { niveau } = useMemo(() => detecterNiveau(lieuxAgreges.map((l) => l.nom)), [lieuxAgreges]);
 
   // Contours des zones : chargés une fois par découpage, seulement si le fichier contient des lieux
   const [contours, setContours] = useState<Partial<Record<NiveauZone, ContoursZones>>>({});
@@ -398,8 +404,8 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
 
   const zonesDisponibles = !!resultatZones && resultatZones.zones.length >= 2;
   const [modeChoisi, setModeChoisi] = useState<"cercles" | "zones" | null>(null);
-  // Une colonne qui cite directement des régions s'ouvre en carte colorée ; une colonne de villes reste en cercles
-  const mode: "cercles" | "zones" = !zonesDisponibles ? "cercles" : modeChoisi ?? (nbDirects >= 3 ? "zones" : "cercles");
+  // Carte colorée par zones dès qu'elle est possible (villes regroupées dans leur région) ; les cercles restent au choix
+  const mode: "cercles" | "zones" = !zonesDisponibles ? "cercles" : modeChoisi ?? "zones";
   const enZones = mode === "zones" && !!resultatZones && !!contoursActifs;
 
   const classesZones = useMemo(() => classerValeurs((resultatZones?.zones ?? []).map((z) => z.valeur)), [resultatZones]);
@@ -428,7 +434,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
     if (additif) texte += `, soit ${nb(Math.round((premier.valeur / total) * 1000) / 10)} % du total des ${zones.length} ${mots.des} renseigné${niveau === "regions" ? "e" : ""}s`;
     texte += `. La valeur la plus faible est celle de « ${dernier.zone} » (${nb(dernier.valeur)}).`;
     const sansDonnee = contoursActifs.features.length - zones.length;
-    if (sansDonnee > 0) texte += ` ${sansDonnee} ${sansDonnee > 1 ? mots.des : mots.un} sur ${contoursActifs.features.length} sans donnée (en gris).`;
+    if (sansDonnee > 0) texte += ` ${sansDonnee} ${sansDonnee > 1 ? mots.des : mots.un} sur ${contoursActifs.features.length} sans donnée (non colorées).`;
     if (agregation === "Moyenne") texte += ` Il s'agit de moyennes par ${mots.un} : elles ne s'additionnent pas.`;
     return texte;
   }, [resultatZones, contoursActifs, niveau, agregation]);
@@ -452,6 +458,22 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
     if (agregation === "Moyenne") texte += " Il s'agit de moyennes par lieu : elles ne s'additionnent pas.";
     return texte;
   }, [points, agregation]);
+
+  // Lecture détaillée : écarts à la moyenne, répartition, résumé et pistes (mêmes règles que les graphiques)
+  const interpretationCarte = useMemo(() => {
+    const liste = enZones ? (resultatZones?.zones ?? []).map((z) => ({ nom: z.zone, v: z.valeur })) : points.map((p) => ({ nom: p.nom, v: p.totalGlobal }));
+    if (liste.length < 2) return null;
+    const tries = [...liste].sort((a, b) => b.v - a.v);
+    return interpreterGraphique({
+      titre: agregation === "Moyenne" ? "Moyenne" : agregation,
+      type: "Barres",
+      temporel: false,
+      interactif: false,
+      motCategorie: enZones ? "zone" : "localité",
+      labels: tries.map((t) => t.nom),
+      datasets: [{ label: agregation === "Nombre" ? "Nombre de lignes" : estFormatMatriciel ? "la valeur" : colonneMesure, data: tries.map((t) => t.v) }],
+    });
+  }, [enZones, resultatZones, points, agregation, estFormatMatriciel, colonneMesure]);
 
   // 4. GÉOCODAGE NOMINATIM
   useEffect(() => {
@@ -511,10 +533,17 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
     return m || 1;
   }, [points]);
 
+  // Cercles : la SURFACE est proportionnelle à la valeur (rayon en racine carrée), et la taille maximale diminue
+  // quand il y a beaucoup de lieux, pour qu'ils ne se recouvrent pas. La couleur, par classes, rend lisibles
+  // des écarts que la taille seule ne montre pas quand les valeurs sont proches.
+  const rayonMax = points.length > 25 ? 13 : points.length > 12 ? 17 : 22;
   const rayonPoint = (val: number) => {
     const ratio = Math.max(0, val / maxValMesure);
-    return Math.round(9 + ratio * 24);
+    return Math.round(5 + Math.sqrt(ratio) * (rayonMax - 5));
   };
+  const classesPoints = useMemo(() => classerValeurs(points.map((p) => p.totalGlobal)), [points]);
+  // Les plus gros d'abord : les petits cercles restent visibles par-dessus
+  const pointsDessin = useMemo(() => [...points].sort((a, b) => b.totalGlobal - a.totalGlobal), [points]);
 
   const centreCI: [number, number] = [7.54, -5.55];
   const zoomCI = 6.8;
@@ -587,8 +616,43 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
     );
   }
 
+  const titreCarte = estFormatMatriciel
+    ? `Cartographie des Stations (${colonnesEnTetesGeographiques.length} pôles)`
+    : `Carte géographique — ${colonneGeo}`;
+
+  /** Image de la carte telle qu'affichée, avec la légende des zones quand la carte est colorée. */
+  const telechargerImageCarte = async (bloc: HTMLElement) => {
+    const conteneur = bloc.querySelector<HTMLElement>(".leaflet-container");
+    if (!conteneur) throw new Error("La carte n'est pas encore affichée.");
+    const { canvas, largeurCss } = await capturerCarte(conteneur);
+    const quoi = agregation === "Nombre" ? "Nombre de lignes" : `${agregation} de ${estFormatMatriciel ? "la valeur" : colonneMesure}`;
+    const titre = enZones ? `${quoi} par ${NOMS_NIVEAU[niveau].un}` : estFormatMatriciel ? titreCarte : `${quoi} par ${colonneGeo}`;
+    const legendeCercles =
+      !enZones && classesPoints.length > 1
+        ? {
+            elements: classesPoints.map((c) => ({
+              couleur: c.couleur,
+              libelle: c.min === c.max ? c.min.toLocaleString("fr-FR") : `${c.min.toLocaleString("fr-FR")} – ${c.max.toLocaleString("fr-FR")}`,
+            })),
+          }
+        : undefined;
+    const legende =
+      enZones && classesZones.length
+        ? {
+            elements: [
+              ...classesZones.map((c) => ({
+                couleur: c.couleur,
+                libelle: c.min === c.max ? c.min.toLocaleString("fr-FR") : `${c.min.toLocaleString("fr-FR")} – ${c.max.toLocaleString("fr-FR")}`,
+              })),
+              { couleur: "#f8fafc", libelle: "Sans donnée (transparent)" },
+            ],
+          }
+        : undefined;
+    await telechargerVisuelEnImage(canvas, largeurCss, titre, { source: nomFichier, legende: legende ?? legendeCercles, credit: "© OpenStreetMap" });
+  };
+
   return (
-    <div className="bloc-carte-print print-eviter-coupure bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-4 shadow-sm">
+    <div data-carte-graphique className="bloc-carte-print print-eviter-coupure bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-4 shadow-sm">
       {/* En-tête */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
         <div className="flex items-center gap-2.5">
@@ -597,9 +661,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
           </div>
           <div>
             <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-              {estFormatMatriciel
-                ? `Cartographie des Stations (${colonnesEnTetesGeographiques.length} pôles)`
-                : `Carte géographique — ${colonneGeo}`}
+              {titreCarte}
             </h3>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
               {estFormatMatriciel
@@ -698,6 +760,8 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
             </select>
           )}
 
+          {leafletReady && (points.length > 0 || enZones) && <BoutonImage titre={titreCarte} generer={telechargerImageCarte} />}
+
           <button
             onClick={preparerExportPptx}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer ${
@@ -732,6 +796,8 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
             <leafletReady.TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              // Tuiles chargées en CORS : la carte peut être exportée en image
+              crossOrigin="anonymous"
             />
 
             <leafletReady.AjusterVue points={enZones ? CADRE_CI : points} />
@@ -740,12 +806,16 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
               <leafletReady.GeoJSON
                 key={`zones-${niveau}-${signatureZones}`}
                 data={contoursActifs}
-                style={(zone?: Feature) => ({
-                  fillColor: couleurPour(valeursZones.get(String(zone?.properties?.nom ?? "")), classesZones),
-                  fillOpacity: 0.88,
+                style={(zone?: Feature) => {
+                  const valeur = valeursZones.get(String(zone?.properties?.nom ?? ""));
+                  return {
+                  fillColor: couleurPour(valeur, classesZones),
+                  // Zones sans donnée presque transparentes : elles ne se confondent plus avec la classe la plus faible
+                  fillOpacity: valeur === undefined ? 0.18 : 0.88,
                   color: "#ffffff",
                   weight: 1.5,
-                })}
+                  };
+                }}
                 onEachFeature={(zone: Feature, calque: Layer) => {
                   // Chaque zone d'un contour GeoJSON est dessinée comme un tracé Leaflet
                   const couche = calque as Path;
@@ -768,7 +838,7 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
               />
             )}
 
-            {!enZones && points.map((p) => {
+            {!enZones && pointsDessin.map((p) => {
               const r = rayonPoint(p.totalGlobal);
 
               return (
@@ -777,10 +847,10 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
                   center={[p.lat, p.lng]}
                   radius={r}
                   pathOptions={{
-                    fillColor: "#2563eb",
-                    color: "#1d4ed8",
-                    weight: 2,
-                    fillOpacity: 0.65,
+                    fillColor: couleurPour(p.totalGlobal, classesPoints),
+                    color: "#1e3a8a",
+                    weight: 1,
+                    fillOpacity: 0.85,
                   }}
                 >
                   <leafletReady.Tooltip direction="top" offset={[0, -r - 2]} opacity={0.95}>
@@ -825,14 +895,18 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
               </span>
             ))}
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-sm border border-slate-300 dark:border-slate-600" style={{ backgroundColor: COULEUR_SANS_DONNEE }} />
-              Sans donnée
+              <span className="w-3.5 h-3.5 rounded-sm border border-dashed border-slate-400" style={{ backgroundColor: `${COULEUR_SANS_DONNEE}40` }} />
+              Sans donnée (transparent)
             </span>
           </div>
           {lectureZones && (
-            <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-              <strong>Ce que montre la carte :</strong> {lectureZones}
-            </p>
+            <BlocInterpretation
+              titreGuide="Comment lire cette carte ?"
+              guide={guideLecture("carte")}
+              constats={[{ titre: "Ce que montre la carte", texte: lectureZones }, ...(interpretationCarte?.complements ?? [])]}
+              resume={interpretationCarte?.resume}
+              pistes={interpretationCarte?.pistes}
+            />
           )}
           {lieuxNonRattaches.length > 0 && (
             <p className="text-amber-700 dark:text-amber-400 leading-relaxed">
@@ -860,10 +934,28 @@ export default function CarteGeographique({ entetes, corps, onAjouterPptx }: Pro
       {/* Ruban des zones localisées */}
       {!enZones && points.length > 0 && (
         <div className="space-y-1.5 pt-1 text-xs">
+          {classesPoints.length > 1 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+              <span className="font-bold">
+                {agregation === "Nombre" ? "Nombre de lignes" : `${agregation === "Moyenne" ? "Moyenne" : "Somme"} de ${estFormatMatriciel ? "la valeur" : colonneMesure}`} :
+              </span>
+              {classesPoints.map((c) => (
+                <span key={`${c.min}-${c.max}`} className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 rounded-full border border-slate-400" style={{ backgroundColor: c.couleur }} />
+                  {c.min === c.max ? c.min.toLocaleString("fr-FR") : `${c.min.toLocaleString("fr-FR")} – ${c.max.toLocaleString("fr-FR")}`}
+                </span>
+              ))}
+              <span className="text-slate-400">· plus le cercle est grand et foncé, plus la valeur est élevée</span>
+            </div>
+          )}
           {lectureCarte && (
-            <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-              <strong>Ce que montre la carte :</strong> {lectureCarte}
-            </p>
+            <BlocInterpretation
+              titreGuide="Comment lire cette carte ?"
+              guide={guideLecture("carte")}
+              constats={[{ titre: "Ce que montre la carte", texte: lectureCarte }, ...(interpretationCarte?.complements ?? [])]}
+              resume={interpretationCarte?.resume}
+              pistes={interpretationCarte?.pistes}
+            />
           )}
           {lieuxNonPlaces.length > 0 && (
             <p className="text-amber-700 dark:text-amber-400 leading-relaxed">

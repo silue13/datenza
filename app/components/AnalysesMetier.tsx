@@ -4,8 +4,13 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Bar, Line } from "react-chartjs-2";
 import "./chartSetup";
 import { decrireGraphique } from "../../lib/analyse/descriptionGraphique";
+import BoutonImage from "./BoutonImage";
+import BlocInterpretation from "./BlocInterpretation";
+import { interpreterCohortes, interpreterEvolution, interpreterPareto, interpreterRFM } from "../../lib/analyse/interpretationMetier";
+import { useData } from "../context/DataContext";
 import { AlertTriangle, Download, TrendingDown, TrendingUp } from "lucide-react";
 import type { Cellule } from "../../lib/analyse/utils";
+import type { Interpretation } from "../../lib/analyse/interpretation";
 import {
   analyserCohortes,
   analyserEvolution,
@@ -62,6 +67,16 @@ function Selecteur({ libelle, valeur, options, onChange, optionnel }: { libelle:
   );
 }
 
+/** Bloc « Interprétation détaillée » commun aux onglets. */
+function Lecture({ i, titreGuide }: { i: Interpretation; titreGuide: string }) {
+  return (
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3.5 space-y-2">
+      <p className="text-xs font-bold text-slate-800 dark:text-slate-200">Interprétation détaillée</p>
+      <BlocInterpretation guide={i.guide} titreGuide={titreGuide} constats={i.complements} resume={i.resume} pistes={i.pistes} />
+    </div>
+  );
+}
+
 function Indisponible({ children }: { children: ReactNode }) {
   return (
     <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 flex items-start gap-2">
@@ -83,6 +98,7 @@ function useChoix(defaut: string | null, disponibles: string[]): [string, (v: st
 function OngletPareto({ entetes, corps, dimensions, mesures, dimDefaut, mesureDefaut }: { entetes: string[]; corps: Cellule[][]; dimensions: string[]; mesures: string[]; dimDefaut: string | null; mesureDefaut: string | null }) {
   const [dim, setDim] = useChoix(dimDefaut, dimensions);
   const [mes, setMes] = useChoix(mesureDefaut, mesures);
+  const { nomFichier } = useData();
   const r = useMemo(() => (dim && mes ? analyserPareto(entetes, corps, dim, mes) : null), [entetes, corps, dim, mes]);
 
   if (!dimensions.length || !mesures.length) return <Indisponible>Il faut une colonne de catégories (produits, clients, régions…) et une colonne de montants.</Indisponible>;
@@ -97,6 +113,10 @@ function OngletPareto({ entetes, corps, dimensions, mesures, dimDefaut, mesureDe
       {r?.ok && (
         <>
           <p className="text-sm text-slate-800 dark:text-slate-100">{phrasePareto(r.valeur, dim, mes)}</p>
+          <div data-carte-graphique className="space-y-2">
+          <div className="flex justify-end">
+            <BoutonImage titre={`Pareto : ${mes} par ${dim}`} source={nomFichier} />
+          </div>
           <div className="h-64 sm:h-72">
             <Bar
               aria-label={decrireGraphique(`Pareto : ${mes} par ${dim}`, "Combine", visibles.map((e) => e.nom), [{ nom: mes, valeurs: visibles.map((e) => e.total) }])}
@@ -135,6 +155,7 @@ function OngletPareto({ entetes, corps, dimensions, mesures, dimDefaut, mesureDe
               }}
             />
           </div>
+          </div>
           {r.valeur.elements.length > visibles.length && (
             <p className="text-[11px] text-slate-500 dark:text-slate-400">Graphique limité aux 30 premiers ; le tableau ci-dessous compte tous les éléments.</p>
           )}
@@ -154,6 +175,7 @@ function OngletPareto({ entetes, corps, dimensions, mesures, dimDefaut, mesureDe
             <strong>Classe A :</strong> {r.valeur.elements.filter((e) => e.classe === "A").slice(0, 12).map((e) => `${e.nom} (${pct(e.part)})`).join(", ")}
             {r.valeur.classes.A.nb > 12 ? "…" : ""}
           </p>
+          <Lecture i={interpreterPareto(r.valeur, dim, mes)} titreGuide="Comment lire l'analyse Pareto ?" />
         </>
       )}
     </div>
@@ -200,6 +222,7 @@ function OngletEvolution({ entetes, corps, dates, mesures, dimensions, dateDefau
   const [date, setDate] = useChoix(dateDefaut, dates);
   const [mes, setMes] = useChoix(mesureDefaut, mesures);
   const [dim, setDim] = useChoix(dimDefaut, dimensions);
+  const { nomFichier } = useData();
   const r = useMemo(() => (date && mes ? analyserEvolution(entetes, corps, date, mes, dim || undefined) : null), [entetes, corps, date, mes, dim]);
 
   if (!dates.length || !mesures.length) return <Indisponible>Il faut une colonne de dates (ou de mois, d&apos;années) et une colonne de montants.</Indisponible>;
@@ -230,6 +253,10 @@ function OngletEvolution({ entetes, corps, dates, mesures, dimensions, dateDefau
             <CarteComparaison titre="Vs un an plus tôt" c={p.anneePrecedente} granularite={p.granularite} />
           </div>
           {p.serie.length >= 3 && (
+            <div data-carte-graphique className="space-y-2">
+            <div className="flex justify-end">
+              <BoutonImage titre={`Évolution : ${mes}${p.granularite === "annee" ? " par année" : " par mois"}`} source={nomFichier} />
+            </div>
             <div className="h-48">
               <Line
                 aria-label={decrireGraphique(`Évolution de ${mes}`, "Courbe", p.serie.map((s) => s.libelle), [{ nom: mes, valeurs: p.serie.map((s) => s.valeur) }])}
@@ -237,7 +264,9 @@ function OngletEvolution({ entetes, corps, dates, mesures, dimensions, dateDefau
                 options={{ locale: "fr-FR", maintainAspectRatio: false, plugins: { ...sansEtiquettes, legend: { display: false } }, scales: { x: { ticks: { font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } } }}
               />
             </div>
+            </div>
           )}
+          <Lecture i={interpreterEvolution(p, mes)} titreGuide="Comment lire cette évolution ?" />
         </>
       )}
     </div>
@@ -328,6 +357,7 @@ function OngletRFM({ entetes, corps, clients, dates, mesures, clientDefaut, date
             <Download className="w-3.5 h-3.5" />
             Liste des clients avec leur segment (CSV)
           </button>
+          <Lecture i={interpreterRFM(r.valeur)} titreGuide="Comment lire les segments RFM ?" />
         </>
       )}
     </div>
@@ -385,6 +415,7 @@ function OngletCohortes({ entetes, corps, clients, dates, clientDefaut, dateDefa
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Chaque ligne suit les clients selon le mois de leur premier achat : % encore actifs 1, 2, 3… mois plus tard. Une diagonale qui pâlit vite signale un problème de fidélisation.
           </p>
+          <Lecture i={interpreterCohortes(r.valeur)} titreGuide="Comment lire le tableau des cohortes ?" />
         </>
       )}
     </div>

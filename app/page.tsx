@@ -6,7 +6,9 @@ import { enArrierePlan } from "../lib/travail/arrierePlan";
 import { useData } from "./context/DataContext";
 import { genererRapport } from "../lib/analyse/rapport";
 import { type Cellule } from "../lib/analyse/utils";
+import { assemblerComparaison } from "../lib/analyse/comparaison";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import BoutonInstallerApp from "./components/BoutonInstallerApp";
 import GuideUtilisation from "./components/GuideUtilisation";
 import BandeauSource from "./components/BandeauSource";
@@ -55,6 +57,7 @@ export default function HomePage() {
 
   const [pageIndex, setPageIndex] = useState<number>(0);
   const [erreurImport, setErreurImport] = useState<string>("");
+  const [infoComparaison, setInfoComparaison] = useState<string>("");
   const [enChargement, setEnChargement] = useState<boolean>(false);
   const [analyseEnCours, setAnalyseEnCours] = useState<boolean>(false);
   const [estSurvole, setEstSurvole] = useState<boolean>(false);
@@ -178,6 +181,7 @@ export default function HomePage() {
 
   function lancerComparaison() {
     setErreurImport("");
+    setInfoComparaison("");
     const selection = fichiers.filter((f) => fichiersSelectionnesPourComparaison.includes(f.id));
 
     if (selection.length < 2) {
@@ -185,29 +189,18 @@ export default function HomePage() {
       return;
     }
 
-    let colonnesCommunes = selection[0].entetes;
-    for (let i = 1; i < selection.length; i++) {
-      colonnesCommunes = colonnesCommunes.filter((col) => selection[i].entetes.includes(col));
-    }
-
-    if (colonnesCommunes.length === 0) {
+    const comparaison = assemblerComparaison(selection);
+    if (!comparaison) {
       setErreurImport("Ces fichiers ne partagent aucune colonne en commun : comparaison impossible.");
       return;
     }
-
-    const entetesComparatifs = ["Fichier Source", ...colonnesCommunes];
-    const corpsComparatif: Cellule[][] = [];
-
-    selection.forEach((f) => {
-      f.corps.forEach((ligne) => {
-        const nouvelleLigne: Cellule[] = [f.nom];
-        colonnesCommunes.forEach((col) => {
-          const idx = f.entetes.indexOf(col);
-          nouvelleLigne.push(idx !== -1 ? ligne[idx] : "");
-        });
-        corpsComparatif.push(nouvelleLigne);
-      });
-    });
+    const { entetes: entetesComparatifs, corps: corpsComparatif } = comparaison;
+    const notes: string[] = [];
+    if (comparaison.colonnesAlignees.length)
+      notes.push(`Colonnes reconnues malgré une écriture différente : ${comparaison.colonnesAlignees.map((c) => c.variantes.join(" = ")).join(" ; ")}.`);
+    if (comparaison.colonnesIgnorees.length)
+      notes.push(`Colonnes écartées car absentes d'au moins un fichier : ${comparaison.colonnesIgnorees.join(", ")}.`);
+    setInfoComparaison(notes.join(" "));
 
     const titreComparatif = `Comparatif (${selection.map((f) => f.nom).join(" vs ")})`;
     chargerDonnees(titreComparatif, entetesComparatifs, corpsComparatif);
@@ -419,7 +412,7 @@ export default function HomePage() {
                   Comparer les {fichiersSelectionnesPourComparaison.length} fichiers cochés
                 </button>
               ) : (
-                fichiers.length > 1 && <span className="text-xs text-slate-500 dark:text-slate-400">Cochez deux fichiers ou plus pour les comparer.</span>
+                fichiers.length > 1 && <span className="text-xs text-slate-500 dark:text-slate-400">Cochez deux fichiers ou plus pour comparer leurs chiffres côte à côte.</span>
               )}
             </div>
           </div>
@@ -491,6 +484,24 @@ export default function HomePage() {
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{erreurImport}</span>
           </div>
+        )}
+
+        {infoComparaison && (
+          <div role="status" className="rounded-2xl border border-blue-200 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-900/50 p-3.5 text-sm text-blue-900 dark:text-blue-200 flex items-start gap-2.5">
+            <Scale className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{infoComparaison}</span>
+          </div>
+        )}
+
+        {/* La comparaison ligne à ligne et la fusion ont leur propre page */}
+        {fichiers.length > 1 && (
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            Pour rapprocher deux fichiers ligne à ligne (lignes communes, lignes manquantes) ou les réunir en un seul :{" "}
+            <Link href="/fusion" className="font-semibold text-blue-700 dark:text-blue-400 hover:underline">
+              Fusion et comparaison
+            </Link>
+            .
+          </p>
         )}
 
         <BandeauSource />

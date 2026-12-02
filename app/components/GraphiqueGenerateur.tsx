@@ -16,9 +16,10 @@ import {
   RefreshCw,
   BarChart3,
   FileText,
-  ImageDown,
 } from "lucide-react";
-import { telechargerGraphiqueEnImage } from "../../lib/analyse/imageGraphique";
+import BoutonImage from "./BoutonImage";
+import BlocInterpretation from "./BlocInterpretation";
+import { interpreterGraphique } from "../../lib/analyse/interpretation";
 import CarteGeographique from "./CarteGeographique";
 import "./chartSetup";
 import {
@@ -415,37 +416,6 @@ function creerOptionsNuage(g: GraphiqueEpingle): ChartOptions<"scatter"> {
   };
 }
 
-/** Bouton « Image » : télécharge le graphique de la carte en PNG prêt à publier. */
-function BoutonImage({ titre, source }: { titre: string; source?: string }) {
-  const [etat, setEtat] = useState<"repos" | "en-cours" | "erreur">("repos");
-  return (
-    <button
-      type="button"
-      onClick={async (e) => {
-        const canvas = (e.currentTarget.closest("[data-carte-graphique]") as HTMLElement | null)?.querySelector("canvas");
-        if (!canvas) return;
-        setEtat("en-cours");
-        try {
-          await telechargerGraphiqueEnImage(canvas, titre, source);
-          setEtat("repos");
-        } catch {
-          setEtat("erreur");
-        }
-      }}
-      disabled={etat === "en-cours"}
-      title={etat === "erreur" ? "L'image n'a pas pu être créée. Réessayez." : "Télécharger ce graphique en image (PNG), par exemple pour LinkedIn"}
-      aria-label="Télécharger en image"
-      className={`no-print print:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition shrink-0 cursor-pointer border disabled:opacity-60 ${
-        etat === "erreur"
-          ? "border-rose-200 text-rose-700 bg-rose-50"
-          : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
-      }`}
-    >
-      {etat === "en-cours" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageDown className="w-3.5 h-3.5" />}
-      <span className="hidden sm:inline">Image</span>
-    </button>
-  );
-}
 
 /** Réglages d'un graphique créé par l'utilisateur : le graphique est recalculé à chaque changement de données ou de filtre. */
 interface SpecGraphique {
@@ -1587,6 +1557,8 @@ function ExplicationDetailleeGraphique({
 
   // Constats calculés sur les valeurs dessinées (fonction testée dans lib/analyse/graphique.ts)
   const analyse = useMemo(() => expliquerGraphique(graphique), [graphique]);
+  // Lecture pédagogique : comment lire, tendance, écarts, résumé et pistes (lib/analyse/interpretation.ts)
+  const interpretation = useMemo(() => interpreterGraphique(graphique), [graphique]);
 
   async function genererSyntheseApprofondie() {
     setChargement(true);
@@ -1621,7 +1593,7 @@ function ExplicationDetailleeGraphique({
         type: graphique.type,
         nombre_de_points: graphique.nuage?.nbPoints ?? labels.length,
         donnees: resumePoints,
-        constats_deja_calcules: (analyse?.lignes ?? []).map((l) => `${l.titre} : ${l.texte}`),
+        constats_deja_calcules: [...(analyse?.lignes ?? []), ...(interpretation?.complements ?? [])].map((l) => `${l.titre} : ${l.texte}`),
       });
 
       const question = `Rédige une lecture concise de ce graphique intitulé "${graphique.titre}" :
@@ -1688,16 +1660,12 @@ N'invente aucun chiffre, aucune cause et aucun contexte absents des données ; n
         </button>
       </div>
 
-      <div className="space-y-1">
-        {analyse.lignes.map((l) => (
-          <div key={l.titre} className="flex items-start gap-1.5">
-            <span className="font-bold text-blue-600 dark:text-blue-400">•</span>
-            <p className="text-slate-700 dark:text-slate-300">
-              <strong>{l.titre} :</strong> {l.texte}
-            </p>
-          </div>
-        ))}
-      </div>
+      <BlocInterpretation
+        guide={interpretation?.guide}
+        constats={[...analyse.lignes, ...(interpretation?.complements ?? [])]}
+        resume={interpretation?.resume}
+        pistes={interpretation?.pistes}
+      />
 
       {syntheseDecisionnelle && (
         <div className="mt-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">

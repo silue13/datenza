@@ -35,7 +35,9 @@ import {
   estColonneTemporelle,
 } from "@/lib/analyse/utils";
 import { useData, type GraphiqueEpingle } from "../context/DataContext";
-import type { Chart, ChartDataset, LegendItem, TooltipItem } from "chart.js";
+import BoutonImage from "./BoutonImage";
+import { ordonnerMesures } from "../../lib/analyse/mesures";
+import type { Chart, ChartDataset, LegendItem, Plugin, TooltipItem } from "chart.js";
 
 /** Jeu de données d'une courbe de prévision ; indexDerniereDonnee situe la dernière valeur observée. */
 type JeuPrevision = ChartDataset<"line", (number | null)[]> & { label: string; indexDerniereDonnee?: number };
@@ -80,9 +82,9 @@ function hashChaineEnNombre(str: string): number {
  * Trait vertical entre la dernière donnée observée et la première projection, avec les mentions « observé » et « prévu ».
  * La position est lue sur le premier jeu de données (indexDerniereDonnee) pour suivre les changements de série.
  */
-const MARQUEUR_PREVISION = {
+const MARQUEUR_PREVISION: Plugin<"line"> = {
   id: "marqueurPrevision",
-  afterDatasetsDraw(chart: Chart) {
+  afterDatasetsDraw(chart: Chart<"line">) {
     const index = (chart.data?.datasets as JeuPrevision[] | undefined)?.find((d) => typeof d.indexDerniereDonnee === "number")?.indexDerniereDonnee;
     if (typeof index !== "number" || index < 0 || !chart.scales?.x || !chart.chartArea) return;
     const x = chart.scales.x.getPixelForValue(index);
@@ -114,6 +116,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
     epinglerGraphique,
     filtresActifs,
     reinitialiserFiltres,
+    nomFichier,
   } = useData();
 
   const actionEpingler = onEpingler || epinglerGraphique;
@@ -181,7 +184,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
 
   const defautTemps = colonnesDisponibles.temporelles[0] || "";
   const defautMesure =
-    colonnesDisponibles.mesurables.find((c) => c !== defautTemps) ||
+    ordonnerMesures(colonnesDisponibles.mesurables).find((c) => c !== defautTemps) ||
     colonnesDisponibles.mesurables[0] ||
     "";
 
@@ -865,18 +868,26 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
       {/* Rendu graphique épuré */}
       {estPrevisionPossible && (
         <>
-          <div className="h-60 sm:h-80 w-full p-2 bg-gradient-to-b from-slate-50/50 to-white dark:from-slate-800/30 dark:to-slate-900 rounded-xl">
-            <Line
-              aria-label={decrireGraphique(
-                "Prévision : données observées et projection",
-                "Courbe",
-                chartData.labels,
-                chartData.datasets.map((d) => ({ nom: String(d.label ?? ""), valeurs: (d.data as (number | null)[]) ?? [] })),
-              )}
-              data={chartData}
-              options={options}
-              plugins={[MARQUEUR_PREVISION]}
-            />
+          <div data-carte-graphique className="space-y-2">
+            <div className="flex justify-end">
+              <BoutonImage
+                titre={`${estBenchmarkActif ? "Benchmark prévisionnel" : "Prévision"} : ${colonneMesure} par ${colonneTemps} (+${horizon} périodes)`}
+                source={nomFichier}
+              />
+            </div>
+            <div className="h-60 sm:h-80 w-full p-2 bg-gradient-to-b from-slate-50/50 to-white dark:from-slate-800/30 dark:to-slate-900 rounded-xl">
+              <Line
+                aria-label={decrireGraphique(
+                  "Prévision : données observées et projection",
+                  "Courbe",
+                  chartData.labels,
+                  chartData.datasets.map((d) => ({ nom: String(d.label ?? ""), valeurs: (d.data as (number | null)[]) ?? [] })),
+                )}
+                data={chartData}
+                options={options}
+                plugins={[MARQUEUR_PREVISION]}
+              />
+            </div>
           </div>
 
           {/* Section benchmark comparatif */}

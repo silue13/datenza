@@ -1,7 +1,8 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import type { BlocRapport } from "../../lib/analyse/rapport";
-import type { analyserColonnes } from "../../lib/analyse/analyse";
+import { analyserColonnes } from "../../lib/analyse/analyse";
+import { genererRapport } from "../../lib/analyse/rapport";
 import {
   type Cellule,
   type LigneObjet,
@@ -22,6 +23,7 @@ import {
 import { chargerEtat, sauvegarderEtat, effacerEtat, type EtatPersiste } from "../../lib/persistance";
 import { normaliserSource, type SourceDistante } from "../../lib/import/source";
 import { telechargerSource } from "../../lib/import/telechargement";
+import { enArrierePlan } from "../../lib/travail/arrierePlan";
 import { appliquerModele, type DiagnosticRelation, type Relation, type TableReference } from "../../lib/analyse/modele";
 import type { DefinitionMesure } from "../../lib/analyse/formules";
 
@@ -116,6 +118,12 @@ interface DataContextType {
     nouveauRapport?: BlocRapport[],
     source?: SourceDistante | null
   ) => void;
+  /**
+   * Charge un tableau produit dans l'application (fusion, comparaison…) exactement comme un fichier importé :
+   * même nettoyage, puis analyse complète et rapport standard sur toutes les colonnes.
+   */
+  /** Charge un tableau produit dans l'application (fusion, comparaison) et l'analyse en arrière-plan. */
+  chargerEtAnalyser: (nom: string, entetes: string[], corps: Cellule[][]) => Promise<void>;
   /** Source en direct du fichier actif (Google Sheets, adresse web) ; null pour un fichier déposé. */
   source: SourceDistante | null;
   actualisation: EtatActualisation;
@@ -327,6 +335,13 @@ export function DataProvider({ children, etatInitial, lectureSeule = false }: Da
     setRapport(nouveauRapport ?? []);
     setResultat(nouveauResultat ?? null);
     setGraphiquesEpingles([]);
+  }
+
+  async function chargerEtAnalyser(nom: string, entetesData: string[], corpsData: Cellule[][]) {
+    const propre = nettoyerImport(entetesData, corpsData);
+    // Web Worker : l'écran reste fluide sur les gros tableaux
+    const res = await enArrierePlan({ type: "analyser", entetes: propre.entetes, corps: propre.corps, choisies: propre.entetes });
+    chargerDonnees(nom, propre.entetes, propre.corps, res, genererRapport(res));
   }
 
   /**
@@ -732,6 +747,7 @@ export function DataProvider({ children, etatInitial, lectureSeule = false }: Da
         basculerExclusionGraphique,
         filtresActifs,
         chargerDonnees,
+        chargerEtAnalyser,
         source,
         actualisation,
         actualiserSource,
