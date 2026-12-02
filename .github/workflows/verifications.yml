@@ -42,7 +42,7 @@ jobs:
         run: npx eslint . --max-warnings=0
 
       - name: Lancer les tests
-        run: npx vitest run
+        run: npm test
 
       - name: Construire l'application
         run: npm run build

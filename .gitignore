@@ -1,7 +1,13 @@
-﻿node_modules
+node_modules
 .next
 out
 .env
 .env*.local
 .DS_Store
 *.pem
+
+# Fichiers générés
+*.tsbuildinfo
+
+# Archives de sauvegarde : l'historique git suffit
+*.zip
