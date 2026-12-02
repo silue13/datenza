@@ -1,6 +1,7 @@
 // lib/analyse/imageGraphique.ts — export d'un graphique en image PNG prête à publier (LinkedIn, rapport, message).
 // Fond blanc, titre, graphique en haute résolution et mention de la source en pied d'image.
 import { Chart } from "chart.js";
+import { themeSombreActif } from "./themeGraphique";
 
 const RESOLUTION = 3;
 const MARGE = 28;
@@ -73,6 +74,8 @@ type OptionsImage = {
   legende?: { titre?: string; elements: ElementLegende[] };
   /** Mention obligatoire du fond de carte, par exemple « © OpenStreetMap ». */
   credit?: string;
+  /** Visuel copié depuis l'écran en mode sombre : l'image prend le même fond sombre pour rester lisible. */
+  sombre?: boolean;
 };
 
 /**
@@ -81,7 +84,7 @@ type OptionsImage = {
  */
 export async function telechargerGraphiqueEnImage(canvas: HTMLCanvasElement, titre: string, source?: string): Promise<void> {
   const graphique = capturerHauteResolution(canvas);
-  await telechargerVisuelEnImage(graphique, canvas.clientWidth || graphique.width, titre, { source });
+  await telechargerVisuelEnImage(graphique, canvas.clientWidth || graphique.width, titre, { source, sombre: themeSombreActif() });
 }
 
 const POLICE = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -137,10 +140,11 @@ export async function telechargerVisuelEnImage(visuel: HTMLCanvasElement, largeu
   const ctx = image.getContext("2d");
   if (!ctx) throw new Error("Votre navigateur ne permet pas de créer l'image.");
 
-  ctx.fillStyle = "#ffffff";
+  const sombre = !!options.sombre;
+  ctx.fillStyle = sombre ? "#0f172a" : "#ffffff";
   ctx.fillRect(0, 0, image.width, image.height);
 
-  ctx.fillStyle = "#0f172a";
+  ctx.fillStyle = sombre ? "#f1f5f9" : "#0f172a";
   ctx.textBaseline = "top";
   ctx.font = `700 ${tailleTitre}px ${POLICE}`;
   lignesTitre.forEach((ligne, i) => ctx.fillText(ligne, marge, marge + i * tailleTitre * 1.3));
@@ -163,7 +167,7 @@ export async function telechargerVisuelEnImage(visuel: HTMLCanvasElement, largeu
     let y = yVisuel + visuel.height + marge * 0.6;
     if (legende.titre) {
       ctx.font = `700 ${tailleLegende}px ${POLICE}`;
-      ctx.fillStyle = "#334155";
+      ctx.fillStyle = sombre ? "#cbd5e1" : "#334155";
       ctx.fillText(couperTexte(ctx, legende.titre, largeurUtile, 1)[0], marge, y);
       y += hauteurTitreLegende;
     }
@@ -174,24 +178,24 @@ export async function telechargerVisuelEnImage(visuel: HTMLCanvasElement, largeu
       ctx.strokeStyle = "#cbd5e1";
       ctx.lineWidth = Math.max(1, echelle * 0.5);
       ctx.strokeRect(marge + x, y + dy, tailleLegende, tailleLegende);
-      ctx.fillStyle = "#334155";
+      ctx.fillStyle = sombre ? "#cbd5e1" : "#334155";
       ctx.fillText(e.libelle, marge + x + tailleLegende * 1.5, y + dy);
     }
   }
 
   const yPied = yVisuel + visuel.height + hauteurLegende + marge * 0.8;
-  ctx.strokeStyle = "#e2e8f0";
+  ctx.strokeStyle = sombre ? "#273244" : "#e2e8f0";
   ctx.lineWidth = Math.max(1, echelle);
   ctx.beginPath();
   ctx.moveTo(marge, yPied - marge * 0.4);
   ctx.lineTo(image.width - marge, yPied - marge * 0.4);
   ctx.stroke();
   ctx.font = `500 ${tailleSource}px ${POLICE}`;
-  ctx.fillStyle = "#64748b";
+  ctx.fillStyle = sombre ? "#94a3b8" : "#5b6472";
   const nettoyee = (options.source ?? "").replace(/\.(xlsx|xlsm|xls|csv|tsv|txt|json|ods)$/i, "").trim();
   const mention = nettoyee ? `Source : ${nettoyee}` : "";
   if (mention) ctx.fillText(couperTexte(ctx, mention, image.width / 2 - marge, 1)[0], marge, yPied);
-  ctx.fillStyle = "#2563eb";
+  ctx.fillStyle = sombre ? "#60a5fa" : "#1d6fd6";
   ctx.font = `800 ${tailleSource}px ${POLICE}`;
   const marque = "Réalisé avec DATENZA";
   ctx.fillText(marque, image.width - marge - ctx.measureText(marque).width, yPied);

@@ -3,7 +3,25 @@
 
 import { useState } from "react";
 import { ImageDown, Loader2 } from "lucide-react";
-import { telechargerGraphiqueEnImage } from "../../lib/analyse/imageGraphique";
+import { telechargerGraphiqueEnImage, telechargerVisuelEnImage } from "../../lib/analyse/imageGraphique";
+import type { GraphiqueEpingle } from "../context/DataContext";
+
+/** Largeur de dessin de l'image d'un graphique (pixels CSS, rendue trois fois plus fine). */
+const LARGEUR_IMAGE = 900;
+
+/** Image d'un graphique dessinée comme dans les exports : thème clair, mêmes couleurs et mêmes valeurs qu'à l'écran. */
+async function telechargerGraphiqueDessine(g: GraphiqueEpingle, titre: string, source?: string): Promise<boolean> {
+  const { rendreImageGraphique, hauteurPour } = await import("../../lib/analyse/imagesRapport");
+  const image = await rendreImageGraphique(g, LARGEUR_IMAGE, hauteurPour(g, 480));
+  if (!image) return false;
+  const bitmap = await createImageBitmap(new Blob([image.png as BlobPart], { type: "image/png" }));
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+  await telechargerVisuelEnImage(canvas, LARGEUR_IMAGE, titre, { source });
+  return true;
+}
 
 type Props = {
   titre: string;
@@ -13,9 +31,11 @@ type Props = {
    * Par défaut : le premier graphique Chart.js de ce bloc.
    */
   generer?: (bloc: HTMLElement) => Promise<void>;
+  /** Graphique de l'analyse : l'image est alors la même que dans le PowerPoint et le Word. */
+  graphique?: GraphiqueEpingle;
 };
 
-export default function BoutonImage({ titre, source, generer }: Props) {
+export default function BoutonImage({ titre, source, generer, graphique }: Props) {
   const [etat, setEtat] = useState<"repos" | "en-cours" | "erreur">("repos");
   return (
     <button
@@ -26,7 +46,9 @@ export default function BoutonImage({ titre, source, generer }: Props) {
         setEtat("en-cours");
         try {
           if (generer) await generer(bloc);
-          else {
+          else if (graphique && (await telechargerGraphiqueDessine(graphique, titre, source))) {
+            // Image dessinée comme dans les exports
+          } else {
             const canvas = bloc.querySelector("canvas");
             if (!canvas) throw new Error("Aucun graphique à exporter.");
             await telechargerGraphiqueEnImage(canvas, titre, source);

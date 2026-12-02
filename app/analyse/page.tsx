@@ -19,7 +19,7 @@ import { formaterP } from "../../lib/analyse/inference";
 import ModeleDonnees from "../components/ModeleDonnees";
 import { exporterRapportPowerPoint, type BlocRapportExport, type DonneesExportPptx, type GraphiqueExport } from "../../lib/analyse/exportPptx";
 import { exporterExcelExecutive } from "../../lib/analyse/exportExcel";
-import { useData } from "../context/DataContext";
+import { useData, type GraphiqueEpingle } from "../context/DataContext";
 import {
   parseNombre,
   estValeurVide,
@@ -821,13 +821,25 @@ export default function AnalysePage() {
         }
       }
 
+      // Chaque graphique entre dans le PowerPoint tel qu'il est à l'écran (même dessin, en image haute résolution).
+      // Un graphique que ce dessin ne sait pas reproduire garde le graphique PowerPoint natif.
+      const { rendreImageGraphique, hauteurPour } = await import("../../lib/analyse/imagesRapport");
+      const graphiquesAvecImages = await Promise.all(
+        graphiquesExport.map(async (g) => {
+          if (g.image) return g;
+          const epingle = g as unknown as GraphiqueEpingle;
+          const image = await rendreImageGraphique(epingle, 760, hauteurPour(epingle, 523));
+          return image ? { ...g, image: image.base64 } : g;
+        })
+      );
+
       await exporterRapportPowerPoint({
         nomProjet: nomFichier || "Analyse Datenza",
         entetes: entetes,
         corps: corps,
         analyse: resultatActif,
         rapport: rapportFinal,
-        graphiquesEpingles: graphiquesExport,
+        graphiquesEpingles: graphiquesAvecImages,
         tdcManuel: tdcManuelExport,
         syntheseCorrelationsIA: syntheseCorrIA ?? undefined,
       });

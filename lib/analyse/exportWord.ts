@@ -265,34 +265,38 @@ function partieCorrelations(d: DonneesRapportWord) {
   ];
 }
 
-/** Étape 4 : les graphiques deux par deux, chacun avec son titre et sa lecture. */
+/**
+ * Étape 4 : un graphique par ligne, sur toute la largeur de la page (même image qu'à l'écran : ses valeurs écrites
+ * restent lisibles), avec son titre et sa lecture. Un graphique n'est jamais coupé entre deux pages.
+ */
 function etapeGraphiques(images: ImageRapport[]) {
   if (!images.length) return [];
-  const LARGEUR_IMAGE = 290; // pixels : deux images côte à côte dans la largeur de la page
+  const LARGEUR_IMAGE = 600; // pixels : la largeur utile de la page
   const sansBord = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
-  const cellule = (img?: ImageRapport) =>
-    new TableCell({
-      width: { size: LARGEUR_UTILE / 2, type: WidthType.DXA },
-      margins: { top: 80, bottom: 160, left: 80, right: 80 },
-      children: img
-        ? [
-            new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: img.titre, bold: true, color: BLEU, size: 19 })] }),
+  const ligne = (img: ImageRapport) =>
+    new TableRow({
+      cantSplit: true,
+      children: [
+        new TableCell({
+          width: { size: LARGEUR_UTILE, type: WidthType.DXA },
+          margins: { top: 80, bottom: 240, left: 0, right: 0 },
+          children: [
+            new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: img.titre, bold: true, color: BLEU, size: 21 })] }),
             new Paragraph({
               children: [new ImageRun({ type: "png", data: img.png, transformation: { width: LARGEUR_IMAGE, height: Math.round((LARGEUR_IMAGE * img.hauteur) / img.largeur) } })],
             }),
-            ...(img.commentaire ? [new Paragraph({ spacing: { before: 60 }, children: [new TextRun({ text: img.commentaire, color: "334155", size: 17 })] })] : []),
-          ]
-        : [new Paragraph("")],
+            ...(img.commentaire ? [new Paragraph({ spacing: { before: 80 }, children: [new TextRun({ text: img.commentaire, color: "334155", size: 18 })] })] : []),
+          ],
+        }),
+      ],
     });
-  const lignes: TableRow[] = [];
-  for (let i = 0; i < images.length; i += 2) lignes.push(new TableRow({ cantSplit: true, children: [cellule(images[i]), cellule(images[i + 1])] }));
   return [
     new Table({
       width: { size: LARGEUR_UTILE, type: WidthType.DXA },
-      columnWidths: [LARGEUR_UTILE / 2, LARGEUR_UTILE / 2],
+      columnWidths: [LARGEUR_UTILE],
       layout: TableLayoutType.FIXED,
       borders: { top: sansBord, bottom: sansBord, left: sansBord, right: sansBord, insideHorizontal: sansBord, insideVertical: sansBord },
-      rows: lignes,
+      rows: images.map(ligne),
     }),
   ];
 }
