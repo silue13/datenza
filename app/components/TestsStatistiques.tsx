@@ -65,7 +65,7 @@ function BoitesMoustaches({ groupes, mesure }: { groupes: ResumeGroupe[]; mesure
         </span>
       </div>
       <figcaption className="text-[9px] sm:text-[10px] text-slate-500 dark:text-slate-400">
-        Boîte : 50 % central des valeurs · trait : médiane · <span className="text-amber-500">●</span> moyenne · moustaches : hors valeurs atypiques
+        Une ligne par groupe. La boîte contient la moitié des valeurs du groupe : plus elle est à droite, plus la valeur est élevée. Trait : valeur du milieu · <span className="text-amber-500">●</span> moyenne
       </figcaption>
     </figure>
   );
@@ -117,7 +117,7 @@ function CarteTest({ t }: { t: TestStatistique }) {
         </>
       )}
       <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-        {nomMethode(t)} · {formaterP(t.pAjustee)} (corrigée) · {libelleEffet(t)} · {t.nbLignes.toLocaleString("fr-FR")} lignes
+        Détail technique : {nomMethode(t)} · {formaterP(t.pAjustee)} (corrigée) · {libelleEffet(t)} · {t.nbLignes.toLocaleString("fr-FR")} lignes
       </p>
     </div>
   );
@@ -143,7 +143,7 @@ export default function TestsStatistiques({ tests }: { tests: TestStatistique[] 
       <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
         <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-blue-500" />
         <span>
-          Ces tests disent si un écart observé dépasse ce que le hasard produit. Les moyennes sont calculées par ligne du fichier.{" "}
+          Ces tests disent si un écart vu dans les données est réel ou peut venir du hasard.{" "}
           {AVERTISSEMENT_TESTS.fr}
         </span>
       </p>

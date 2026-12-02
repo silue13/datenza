@@ -3,8 +3,6 @@ import {
   anova,
   corrigerHolm,
   formaterP,
-  LIBELLES_AMPLEUR,
-  LIBELLES_EFFET,
   resumerGroupe,
   SEUIL_SIGNIFICATIVITE,
   testKhiDeux,
@@ -231,69 +229,114 @@ export function libelleEffet(t: TestStatistique, langue: Langue = "fr"): string 
   return minuscule ? `${nom} < ${nombre(0.01, langue)}` : `${nom} = ${nombre(t.test.effet, langue)}`;
 }
 
-/** Phrase qui dit ce que le test permet de conclure, et ce qu'il ne permet pas. */
+/** Ce que pèse le facteur, en mots de tous les jours (pas de « η² », pas de « taille d'effet »). */
+const POIDS_FACTEUR: Record<ComparaisonGroupes["test"]["ampleur"], { fr: string; en: string }> = {
+  forte: { fr: "c'est un facteur majeur", en: "it is a major factor" },
+  moyenne: { fr: "c'est un facteur important, mais pas le seul", en: "it is an important factor, but not the only one" },
+  faible: { fr: "c'est un facteur secondaire : d'autres éléments pèsent davantage", en: "it is a secondary factor: other things matter more" },
+  negligeable: { fr: "son poids est minime", en: "its weight is minimal" },
+};
+
+const FORCE_LIEN: Record<ComparaisonGroupes["test"]["ampleur"], { fr: string; en: string }> = {
+  forte: { fr: "Lien fort", en: "Strong link" },
+  moyenne: { fr: "Lien moyen", en: "Medium link" },
+  faible: { fr: "Lien faible", en: "Weak link" },
+  negligeable: { fr: "Lien minime", en: "Minimal link" },
+};
+
+/** « 5,4 fois plus » quand le rapport est parlant, sinon l'écart brut. */
+function comparerMoyennes(haut: number, bas: number, langue: Langue): string {
+  if (bas > 0 && haut / bas >= 1.5) {
+    return langue === "en" ? `${nombre(haut / bas, langue)} times as much` : `${nombre(haut / bas, langue)} fois plus`;
+  }
+  return langue === "en" ? `a gap of ${nombre(haut - bas, langue)}` : `un écart de ${nombre(haut - bas, langue)}`;
+}
+
+/** Phrase qui dit, sans jargon, ce que le test permet de conclure et ce qu'il ne permet pas. */
 export function interpreterTest(t: TestStatistique, langue: Langue = "fr"): string {
   const L = (fr: string, en: string) => (langue === "en" ? en : fr);
-  const p = formaterP(t.pAjustee, langue);
-  const ampleur = LIBELLES_AMPLEUR[t.test.ampleur][langue];
-  const effet = LIBELLES_EFFET[t.test.ampleur][langue];
-  const methode = nomMethode(t, langue);
   let texte: string;
 
   if (t.type === "comparaison") {
     const haut = t.groupes[0], bas = t.groupes[t.groupes.length - 1];
     if (t.significatif) {
+      const ecart = comparerMoyennes(haut.moyenne, bas.moyenne, langue);
+      const poids = POIDS_FACTEUR[t.test.ampleur][langue];
       texte = t.methode === "t-welch"
         ? L(
-            `« ${t.mesure} » est plus élevé pour « ${haut.nom} » (moyenne ${nombre(haut.moyenne, langue)}) que pour « ${bas.nom} » (${nombre(bas.moyenne, langue)}). L'écart est statistiquement significatif (${methode}, ${p}), avec un effet ${effet}.`,
-            `“${t.mesure}” is higher for “${haut.nom}” (average ${nombre(haut.moyenne, langue)}) than for “${bas.nom}” (${nombre(bas.moyenne, langue)}). The gap is statistically significant (${methode}, ${p}), with a ${effet} effect.`
+            `Oui : « ${t.mesure} » est plus élevé pour « ${haut.nom} » que pour « ${bas.nom} ». En moyenne ${nombre(haut.moyenne, langue)} contre ${nombre(bas.moyenne, langue)}, soit ${ecart}. Cet écart est trop net pour être dû au hasard ; ${poids}.`,
+            `Yes: “${t.mesure}” is higher for “${haut.nom}” than for “${bas.nom}”. On average ${nombre(haut.moyenne, langue)} versus ${nombre(bas.moyenne, langue)}, i.e. ${ecart}. This gap is too clear to be chance; ${poids}.`
           )
         : L(
-            `« ${t.mesure} » varie réellement selon « ${t.dimension} » (${methode}, ${p}), avec un effet ${effet} : les groupes expliquent ${nombre(100 * t.test.effet, langue)} % de la variation. Moyenne la plus haute : « ${haut.nom} » (${nombre(haut.moyenne, langue)}) ; la plus basse : « ${bas.nom} » (${nombre(bas.moyenne, langue)}).`,
-            `“${t.mesure}” genuinely varies by “${t.dimension}” (${methode}, ${p}), with a ${effet} effect: groups explain ${nombre(100 * t.test.effet, langue)} % of the variation. Highest average: “${haut.nom}” (${nombre(haut.moyenne, langue)}); lowest: “${bas.nom}” (${nombre(bas.moyenne, langue)}).`
+            `Oui : « ${t.mesure} » change vraiment selon « ${t.dimension} ». En moyenne, « ${haut.nom} » est à ${nombre(haut.moyenne, langue)} et « ${bas.nom} » à ${nombre(bas.moyenne, langue)}, soit ${ecart}. À lui seul, « ${t.dimension} » explique ${Math.round(100 * t.test.effet)} % des différences de « ${t.mesure} » d'une ligne à l'autre : ${poids}.`,
+            `Yes: “${t.mesure}” really changes with “${t.dimension}”. On average, “${haut.nom}” is at ${nombre(haut.moyenne, langue)} and “${bas.nom}” at ${nombre(bas.moyenne, langue)}, i.e. ${ecart}. On its own, “${t.dimension}” explains ${Math.round(100 * t.test.effet)} % of the differences in “${t.mesure}” from one row to the next: ${poids}.`
           );
     } else {
       texte = L(
-        `Aucune différence démontrée de « ${t.mesure} » selon « ${t.dimension} » (${methode}, ${p}) : les écarts observés entre groupes peuvent s'expliquer par le hasard.`,
-        `No demonstrated difference in “${t.mesure}” by “${t.dimension}” (${methode}, ${p}): the observed gaps between groups may be due to chance.`
+        `Non : rien ne prouve que « ${t.mesure} » dépende de « ${t.dimension} ». Les petits écarts visibles entre groupes peuvent être dus au hasard.`,
+        `No: nothing shows that “${t.mesure}” depends on “${t.dimension}”. The small gaps between groups may be due to chance.`
       );
     }
   } else {
     if (t.prudences.includes("redondant")) {
       texte = L(
-        `« ${t.colonneA} » et « ${t.colonneB} » se déterminent presque entièrement l'une l'autre (V de Cramér = ${nombre(t.test.effet, langue)}) : l'une découle de l'autre (par exemple une ville et sa région), ce lien n'apprend rien de nouveau.`,
-        `“${t.colonneA}” and “${t.colonneB}” almost fully determine each other (Cramér's V = ${nombre(t.test.effet, langue)}): one derives from the other (e.g. a city and its region), so this link adds no new insight.`
+        `« ${t.colonneA} » et « ${t.colonneB} » disent presque la même chose (par exemple une ville et sa région) : connaître l'une donne l'autre. Ce lien est évident et n'apprend rien de nouveau.`,
+        `“${t.colonneA}” and “${t.colonneB}” say almost the same thing (e.g. a city and its region): knowing one gives the other. This link is obvious and adds no new insight.`
       );
     } else if (t.significatif) {
       const e = t.test.ecartMax;
+      const force = FORCE_LIEN[t.test.ampleur][langue].toLowerCase();
       texte = L(
-        `« ${t.colonneA} » et « ${t.colonneB} » sont liés (${methode}, ${p}), avec un lien d'intensité ${ampleur} (V de Cramér = ${nombre(t.test.effet, langue)}).`,
-        `“${t.colonneA}” and “${t.colonneB}” are related (${methode}, ${p}), with a ${ampleur} association (Cramér's V = ${nombre(t.test.effet, langue)}).`
+        `Oui : « ${t.colonneA} » et « ${t.colonneB} » vont ensemble (${force}) : certaines combinaisons reviennent plus souvent que si les deux n'avaient aucun rapport.`,
+        `Yes: “${t.colonneA}” and “${t.colonneB}” go together (${force}): some combinations appear more often than if the two were unrelated.`
       );
       if (e) texte += L(
-        ` Combinaison la plus sur-représentée : « ${e.ligne} » avec « ${e.colonne} » (${e.observe} lignes, contre ${nombre(e.attendu, langue)} attendues sans lien).`,
-        ` Most over-represented combination: “${e.ligne}” with “${e.colonne}” (${e.observe} rows, versus ${nombre(e.attendu, langue)} expected without a link).`
+        ` Exemple : « ${e.ligne} » avec « ${e.colonne} » apparaît ${e.observe} fois, alors qu'on l'attendrait environ ${nombre(e.attendu, langue)} fois.`,
+        ` Example: “${e.ligne}” with “${e.colonne}” appears ${e.observe} times, versus about ${nombre(e.attendu, langue)} expected.`
       );
     } else {
       texte = L(
-        `Aucun lien démontré entre « ${t.colonneA} » et « ${t.colonneB} » (${methode}, ${p}).`,
-        `No demonstrated link between “${t.colonneA}” and “${t.colonneB}” (${methode}, ${p}).`
+        `Non : rien ne prouve un lien entre « ${t.colonneA} » et « ${t.colonneB} ».`,
+        `No: nothing shows a link between “${t.colonneA}” and “${t.colonneB}”.`
       );
     }
   }
 
   for (const pr of t.prudences) {
-    if (pr === "effetNegligeable") texte += L(" L'écart est réel mais trop faible pour compter en pratique.", " The gap is real but too small to matter in practice.");
+    if (pr === "effetNegligeable") texte += L(" L'écart existe mais il est trop petit pour compter en pratique.", " The gap exists but is too small to matter in practice.");
     if (pr === "petitEchantillon") texte += L(" Peu de données : à confirmer sur un échantillon plus large.", " Limited data: confirm on a larger sample.");
     if (pr === "approximatif") texte += L(" Plusieurs combinaisons sont rares : le résultat est approximatif.", " Several combinations are rare: the result is approximate.");
-    if (pr === "groupesExclus") texte += L(" Les groupes d'une seule ligne ont été écartés du test.", " Single-row groups were left out of the test.");
+    if (pr === "groupesExclus") texte += L(" Les groupes d'une seule ligne ont été laissés de côté.", " Single-row groups were left out.");
   }
   return texte;
 }
 
+/** Ce que veut dire le résultat, en quelques mots (colonne d'un tableau). */
+export function resumeTest(t: TestStatistique, langue: Langue = "fr"): string {
+  const L = (fr: string, en: string) => (langue === "en" ? en : fr);
+  if (t.type === "lien") {
+    if (t.prudences.includes("redondant")) return L("Les deux colonnes disent la même chose", "Both columns say the same thing");
+    if (!t.significatif) return L("Pas de lien prouvé", "No proven link");
+    return L(`${FORCE_LIEN[t.test.ampleur].fr} : certaines combinaisons reviennent plus souvent`, `${FORCE_LIEN[t.test.ampleur].en}: some combinations come up more often`);
+  }
+  if (!t.significatif) return L("Les écarts peuvent venir du hasard", "Gaps may be due to chance");
+  if (t.methode === "t-welch") {
+    return L(`Plus élevé pour « ${t.groupes[0].nom} »`, `Higher for “${t.groupes[0].nom}”`);
+  }
+  const pct = Math.round(100 * t.test.effet);
+  return pct < 1
+    ? L("Écart réel mais minime", "Real but tiny gap")
+    : L(`« ${t.dimension} » explique ${pct} % des écarts de « ${t.mesure} »`, `“${t.dimension}” explains ${pct} % of the gaps in “${t.mesure}”`);
+}
+
+/** Les termes techniques, pour qui veut vérifier : regroupés en une ligne discrète. */
+export function detailTechnique(t: TestStatistique, langue: Langue = "fr"): string {
+  return `${nomMethode(t, langue)} · ${formaterP(t.pAjustee, langue)} · ${libelleEffet(t, langue)}`;
+}
+
 export const AVERTISSEMENT_TESTS = {
-  fr: "Un résultat significatif indique qu'un écart ne s'explique probablement pas par le hasard ; il ne prouve pas que l'un cause l'autre. Les p-valeurs sont corrigées (méthode de Holm) parce que plusieurs tests sont menés en même temps.",
-  en: "A significant result means a gap is unlikely to be due to chance; it does not prove that one causes the other. P-values are adjusted (Holm method) because several tests are run at once.",
+  fr: "« Prouvé » veut dire que l'écart est trop net pour venir du hasard. Cela ne dit pas pourquoi : deux choses peuvent aller ensemble sans que l'une provoque l'autre. Le calcul tient compte du fait que plusieurs questions sont testées en même temps.",
+  en: "“Proven” means the gap is too clear to be due to chance. It does not say why: two things can go together without one causing the other. The calculation accounts for several questions being tested at once.",
 };
 
 // ---------------------------------------------------------------------------
@@ -303,10 +346,10 @@ export const AVERTISSEMENT_TESTS = {
 export type Verdict = "demontre" | "faible" | "nonDemontre" | "redondant";
 
 export const LIBELLES_VERDICT: Record<Verdict, string> = {
-  demontre: "Démontré",
-  faible: "Réel mais faible",
-  nonDemontre: "Non démontré",
-  redondant: "Redondant",
+  demontre: "Oui, prouvé",
+  faible: "Oui, mais minime",
+  nonDemontre: "Non prouvé",
+  redondant: "Évident",
 };
 
 export function verdictTest(t: TestStatistique): Verdict {

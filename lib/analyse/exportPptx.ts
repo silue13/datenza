@@ -4,13 +4,12 @@ import { ETAPES_RAPPORT, titreEtape, type IdEtapeRapport } from "./etapes";
 import { trierChronologiquement } from "./dates";
 import { expliquerGraphique } from "./graphique";
 import { parseNombre } from "./utils";
-import { formaterP } from "./inference";
 import {
   AVERTISSEMENT_TESTS,
+  detailTechnique,
   interpreterTest,
-  libelleEffet,
+  resumeTest,
   LIBELLES_VERDICT,
-  nomMethode,
   questionTest,
   trierTests,
   verdictTest,
@@ -264,6 +263,22 @@ const MAX_SLIDES_ECARTS = 2;
 
 const nfPptx = (x: number) => x.toLocaleString("fr-FR", { maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 2 });
 
+/** Une corrélation lue en mots simples : force, sens, et ce que ça veut dire concrètement. */
+function lireCorrelation(c: { colonneA: string; colonneB: string; coefficient: number; pValeur?: number }) {
+  const a = Math.abs(c.coefficient);
+  const A = `« ${nettoyerNomMetier(c.colonneA)} »`, B = `« ${nettoyerNomMetier(c.colonneB)} »`;
+  const nonProuve = typeof c.pValeur === "number" && c.pValeur >= 0.05;
+  if (a < 0.2 || nonProuve) {
+    return { force: "Aucun", couleur: COULEURS.texteDiscret, phrase: `Pas de rapport : connaître ${A} ne dit rien sur ${B}.` };
+  }
+  const force = a >= 0.7 ? "Fort" : a >= 0.4 ? "Moyen" : "Faible";
+  const degre = a >= 0.7 ? "presque toujours" : a >= 0.4 ? "en général" : "un peu, sans régularité";
+  if (c.coefficient > 0) {
+    return { force, couleur: a >= 0.7 ? COULEURS.vert : COULEURS.bleuCobalt, phrase: `Quand ${A} augmente, ${B} augmente aussi (${degre}).` };
+  }
+  return { force, couleur: COULEURS.rose, phrase: `Quand ${A} augmente, ${B} baisse (${degre}).` };
+}
+
 /** Tableau des tests, puis une diapositive par écart démontré (boîtes à moustaches dessinées en formes). */
 function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
   if (!testsBruts.length) return;
@@ -272,21 +287,21 @@ function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
   // --- Diapositive de synthèse : question, verdict, preuve ---
   const slide = pptx.addSlide();
   slide.background = { color: COULEURS.fondClair };
-  ajouterEnteteSlide(slide, "statistiques", "Ce que les données démontrent, et ce qu'elles ne démontrent pas", pptx, "tests");
+  ajouterEnteteSlide(slide, "statistiques", "Ce que les données prouvent, et ce qu'elles ne prouvent pas", pptx, "tests");
 
   const entete = (text: string, align: "left" | "center" = "left") => ({
     text, options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10, align },
   });
   const visibles = tests.slice(0, MAX_LIGNES_TABLE_TESTS);
   const lignes = [
-    [entete("Question testée"), entete("Verdict", "center"), entete("Preuve")],
+    [entete("Question posée"), entete("Réponse", "center"), entete("Ce que ça veut dire")],
     ...visibles.map((t, i) => {
       const v = verdictTest(t);
       const fond = { color: i % 2 === 0 ? COULEURS.fondCarte : COULEURS.fondClair };
       return [
         { text: questionTest(t), options: { bold: true, fill: fond, fontSize: 9.5 } },
         { text: LIBELLES_VERDICT[v], options: { bold: true, align: "center" as const, fill: fond, color: COULEUR_VERDICT[v], fontSize: 9.5 } },
-        { text: `${nomMethode(t)} · ${formaterP(t.pAjustee)} · ${libelleEffet(t)}`, options: { fill: fond, fontSize: 8.5, color: COULEURS.texteSecondaire } },
+        { text: resumeTest(t), options: { fill: fond, fontSize: 9, color: COULEURS.textePrincipal } },
       ];
     }),
   ];
@@ -294,7 +309,7 @@ function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
     x: 0.8, y: 1.45, w: 7.6, colW: [2.9, 1.3, 3.4], fontFace: "Calibri", border: { pt: 0.75, color: COULEURS.bordure },
   });
   if (tests.length > visibles.length) {
-    slide.addText(`${tests.length - visibles.length} autre(s) test(s) non démontré(s) : détail dans l'export Excel.`, {
+    slide.addText(`${tests.length - visibles.length} autre(s) question(s) sans réponse prouvée. Le détail des calculs est dans l'export Excel.`, {
       x: 0.8, y: 6.55, w: 7.6, h: 0.3, fontFace: "Calibri", fontSize: 9, italic: true, color: COULEURS.texteDiscret,
     });
   }
@@ -312,7 +327,7 @@ function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
   const demontres = tests.filter((t) => verdictTest(t) === "demontre").slice(0, 2);
   const retenir = demontres.length
     ? demontres.map((t) => `• ${interpreterTest(t)}`).join("\n\n")
-    : "• Aucun écart ni lien n'est démontré : les différences visibles dans les tableaux et graphiques peuvent venir du hasard. Ne pas fonder de décision sur elles seules.";
+    : "• Rien n'est prouvé : les différences visibles dans les tableaux et graphiques peuvent venir du hasard. Ne pas fonder de décision sur elles seules.";
   slide.addText(retenir, {
     x: 8.9, y: 2.05, w: 3.4, h: 3.55, fontFace: "Calibri", fontSize: 9.5, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.2, valign: "top", fit: "shrink",
   });
@@ -325,7 +340,7 @@ function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
   for (const t of ecarts) {
     const sl = pptx.addSlide();
     sl.background = { color: COULEURS.fondClair };
-    ajouterEnteteSlide(sl, "statistiques", `${t.mesure} selon ${t.dimension}`, pptx, "écart démontré");
+    ajouterEnteteSlide(sl, "statistiques", `${t.mesure} selon ${t.dimension}`, pptx, "écart prouvé");
 
     const groupes = t.groupes;
     const min = Math.min(...groupes.map((g) => g.moustacheBasse));
@@ -360,21 +375,25 @@ function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
     const yAxe = 1.8 + groupes.length * pas + 0.05;
     sl.addText(nfPptx(min), { x: x0 - 0.5, y: yAxe, w: 1, h: 0.25, fontFace: "Calibri", fontSize: 8, color: COULEURS.texteDiscret, align: "center" as const });
     sl.addText(nfPptx(max), { x: x0 + largeur - 0.5, y: yAxe, w: 1, h: 0.25, fontFace: "Calibri", fontSize: 8, color: COULEURS.texteDiscret, align: "center" as const });
-    sl.addText("Boîte : 50 % central des valeurs · trait : médiane · point orange : moyenne · moustaches : hors valeurs atypiques", {
-      x: 0.95, y: 6.35, w: 7.45, h: 0.3, fontFace: "Calibri", fontSize: 8, italic: true, color: COULEURS.texteDiscret,
+    sl.addText(`← valeurs de « ${t.mesure} » plus basses · plus hautes →`, {
+      x: x0, y: yAxe, w: largeur, h: 0.25, fontFace: "Calibri", fontSize: 8, color: COULEURS.texteDiscret, align: "center" as const,
     });
+    sl.addText(
+      `Comment lire : une ligne par groupe (entre parenthèses, son nombre de lignes). La boîte bleue contient la moitié des valeurs du groupe : plus elle est à droite, plus « ${t.mesure} » est élevé. Trait bleu : valeur du milieu. Point orange : moyenne.`,
+      { x: 0.95, y: 6.1, w: 7.45, h: 0.6, fontFace: "Calibri", fontSize: 8, italic: true, color: COULEURS.texteDiscret, valign: "top", fit: "shrink" }
+    );
 
     sl.addShape(pptx.ShapeType.roundRect, {
       x: 8.75, y: 1.45, w: 3.75, h: 5.4, rectRadius: 0.08, fill: { color: COULEURS.fondCarte }, line: { color: COULEURS.bordure, width: 1 },
     });
     sl.addShape(pptx.ShapeType.rect, { x: 8.75, y: 1.45, w: 0.1, h: 5.4, fill: { color: COULEURS.vert }, line: { color: COULEURS.vert } });
-    sl.addText("Conclusion", {
+    sl.addText("En clair", {
       x: 9.05, y: 1.6, w: 3.3, h: 0.25, fontFace: "Calibri", fontSize: 9, bold: true, color: COULEURS.vert, charSpacing: 1,
     });
     sl.addText(interpreterTest(t), {
       x: 9.05, y: 1.95, w: 3.3, h: 3.6, fontFace: "Calibri", fontSize: 10.5, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.25, valign: "top", fit: "shrink",
     });
-    sl.addText(`${nomMethode(t)} · ${formaterP(t.pAjustee)} (corrigée) · ${libelleEffet(t)} · ${t.nbLignes.toLocaleString("fr-FR")} lignes. Moyennes calculées par ligne du fichier.`, {
+    sl.addText(`Détail technique : ${detailTechnique(t)} · ${t.nbLignes.toLocaleString("fr-FR")} lignes.`, {
       x: 9.05, y: 5.7, w: 3.3, h: 1.0, fontFace: "Calibri", fontSize: 8, color: COULEURS.texteDiscret, valign: "bottom",
     });
   }
@@ -803,27 +822,17 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
 
     const lignesCorr = [
       [
-        { text: "Colonnes", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10 } },
-        { text: "Coefficient (r)", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, align: "center" as const, fontSize: 10 } },
-        { text: "Lecture", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10 } },
+        { text: "Mesures comparées", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10 } },
+        { text: "Force du lien", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, align: "center" as const, fontSize: 10 } },
+        { text: "Ce que ça veut dire", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10 } },
       ],
       ...correlations.map((c, i: number) => {
-        const estForte = Math.abs(c.coefficient) >= 0.7;
-        const estInverse = c.coefficient <= -0.5;
-        const colorR = estForte ? COULEURS.vert : estInverse ? COULEURS.rose : COULEURS.bleuCobalt;
-
-        let interpretationText = c.interpretation;
-        if (!interpretationText) {
-          if (Math.abs(c.coefficient) < 0.2) interpretationText = "Indépendance quasi-totale";
-          else if (estForte) interpretationText = "Forte relation directe";
-          else if (estInverse) interpretationText = "Corrélation inverse marquée";
-          else interpretationText = "Liaison modérée";
-        }
-
+        const lecture = lireCorrelation(c);
+        const fond = { color: i % 2 === 0 ? COULEURS.fondCarte : COULEURS.fondClair };
         return [
-          { text: `${nettoyerNomMetier(c.colonneA)} ↔ ${nettoyerNomMetier(c.colonneB)}`, options: { bold: true, fill: { color: i % 2 === 0 ? COULEURS.fondCarte : COULEURS.fondClair }, fontSize: 9.5 } },
-          { text: typeof c.pValeur === "number" ? `r = ${c.coefficient}\n${formaterP(c.pValeur)}` : `r = ${c.coefficient}`, options: { bold: true, align: "center" as const, fill: { color: i % 2 === 0 ? COULEURS.fondCarte : COULEURS.fondClair }, color: colorR, fontSize: 9.5 } },
-          { text: interpretationText, options: { fill: { color: i % 2 === 0 ? COULEURS.fondCarte : COULEURS.fondClair }, fontSize: 9 } },
+          { text: `${nettoyerNomMetier(c.colonneA)} ↔ ${nettoyerNomMetier(c.colonneB)}`, options: { bold: true, fill: fond, fontSize: 9.5 } },
+          { text: `${lecture.force}\n(r = ${nfPptx(Math.abs(c.coefficient) < 0.005 ? 0 : c.coefficient)})`, options: { bold: true, align: "center" as const, fill: fond, color: lecture.couleur, fontSize: 9.5 } },
+          { text: lecture.phrase, options: { fill: fond, fontSize: 9 } },
         ];
       }),
     ];
@@ -851,28 +860,28 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
         x: 8.55, y: 2.1, w: 3.65, h: hauteurCorr - 0.8, fontFace: "Calibri", fontSize: 10, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.3, valign: "top", fit: "shrink",
       });
     } else {
-      const relationForte = correlations.find((c) => c.coefficient >= 0.7);
-      const relationInverse = correlations.find((c) => c.coefficient <= -0.5);
-      const coefMax = Math.max(...correlations.map((c) => Math.abs(c.coefficient)), 0);
+      const fiables = correlations.filter((c) => c.pValeur === undefined || c.pValeur < 0.05);
+      const parForce = [...fiables].sort((x, y) => Math.abs(y.coefficient) - Math.abs(x.coefficient));
+      const plusFort = parForce.find((c) => c.coefficient >= 0.4);
+      const inverse = parForce.find((c) => c.coefficient <= -0.3);
+      const aucun = correlations.find((c) => Math.abs(c.coefficient) < 0.2);
+      const nom = (x: string) => `« ${nettoyerNomMetier(x)} »`;
+      const puces: string[] = [];
 
-      let texteSynthese = "";
-
-      // Une corrélation dit que deux colonnes varient ensemble, pas que l'une fait varier l'autre
-      if (coefMax < 0.4) {
-        texteSynthese = [
-          "• Pas de lien marqué : aucune paire de mesures ne varie nettement ensemble (|r| < 0,4).",
-          "",
-          "• Conséquence : chaque indicateur se suit séparément ; l'un ne permet pas d'anticiper l'autre.",
-        ].join("\n");
-      } else {
-        if (relationForte) {
-          texteSynthese += `• Lien le plus fort : « ${nettoyerNomMetier(relationForte.colonneA)} » et « ${nettoyerNomMetier(relationForte.colonneB)} » varient ensemble (r = ${relationForte.coefficient}).\n\n`;
-        }
-        if (relationInverse) {
-          texteSynthese += `• Lien inverse : quand « ${nettoyerNomMetier(relationInverse.colonneA)} » augmente, « ${nettoyerNomMetier(relationInverse.colonneB)} » tend à baisser (r = ${relationInverse.coefficient}).\n\n`;
-        }
-        texteSynthese += "• Attention : un lien ne prouve pas que l'une des colonnes fait varier l'autre ; une troisième cause peut agir sur les deux.";
+      if (plusFort) {
+        puces.push(`• Lien le plus net : quand ${nom(plusFort.colonneA)} augmente, ${nom(plusFort.colonneB)} augmente aussi.`);
       }
+      if (inverse) {
+        puces.push(`• Lien inverse : quand ${nom(inverse.colonneA)} augmente, ${nom(inverse.colonneB)} a tendance à baisser.`);
+      }
+      if (aucun) {
+        puces.push(`• Aucun rapport entre ${nom(aucun.colonneA)} et ${nom(aucun.colonneB)} : connaître l'une ne dit rien sur l'autre.`);
+      }
+      if (!plusFort && !inverse) {
+        puces.unshift("• Pas de lien marqué : aucune paire de mesures ne bouge nettement ensemble. Chaque indicateur se suit séparément.");
+      }
+      puces.push("• Attention : aller ensemble ne veut pas dire que l'une provoque l'autre. Une troisième cause peut faire bouger les deux.");
+      const texteSynthese = puces.join("\n\n");
 
       slideCorr.addText(texteSynthese, {
         x: 8.55, y: 2.1, w: 3.65, h: hauteurCorr - 0.8, fontFace: "Calibri", fontSize: 10.5, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.25, valign: "top", fit: "shrink",

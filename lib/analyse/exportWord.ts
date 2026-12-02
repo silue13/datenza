@@ -28,10 +28,9 @@ import { formaterP } from "./inference";
 import {
   AVERTISSEMENT_TESTS,
   interpreterTest,
-  libelleEffet,
   LIBELLES_VERDICT,
-  nomMethode,
   questionTest,
+  resumeTest,
   trierTests,
   verdictTest,
 } from "./testsStatistiques";
@@ -230,15 +229,15 @@ function partieTests(d: DonneesRapportWord) {
     titre2("Tests statistiques"),
     texte("Ces tests indiquent si un écart ou un lien observé dépasse ce que le hasard produit."),
     tableau(
-      ["Question testée", "Verdict", "Preuve"],
+      ["Question posée", "Réponse", "Ce que ça veut dire"],
       tests.slice(0, 15).map((t) => {
         const v = verdictTest(t);
-        return [{ texte: questionTest(t), gras: true }, { texte: LIBELLES_VERDICT[v], couleur: COULEURS_VERDICT[v], gras: true }, `${nomMethode(t)} · ${formaterP(t.pAjustee)} · ${libelleEffet(t)}`];
+        return [{ texte: questionTest(t), gras: true }, { texte: LIBELLES_VERDICT[v], couleur: COULEURS_VERDICT[v], gras: true }, resumeTest(t)];
       }),
       [34, 16, 50]
     ),
     espace(),
-    ...(demontres.length ? [sousTitre("Ce qui est démontré"), ...demontres.slice(0, 5).map((t) => puce(interpreterTest(t)))] : [texte("Aucun écart ni lien n'est démontré : les différences visibles peuvent venir du hasard.")]),
+    ...(demontres.length ? [sousTitre("Ce qui est prouvé"), ...demontres.slice(0, 5).map((t) => puce(interpreterTest(t)))] : [texte("Rien n'est prouvé : les différences visibles peuvent venir du hasard.")]),
     texte(AVERTISSEMENT_TESTS.fr, { italique: true, couleur: GRIS }),
   ];
 }

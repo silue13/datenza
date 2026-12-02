@@ -34,14 +34,14 @@ describe("tests statistiques sur un fichier", () => {
     expect(t.significatif).toBe(true);
     expect(t.test.ampleur).toBe("forte");
     expect(t.groupes.map((g) => g.nom)).toEqual(["Abidjan", "Bouaké", "Korhogo"]);
-    expect(interpreterTest(t)).toMatch(/varie réellement selon « Region »/);
+    expect(interpreterTest(t)).toMatch(/change vraiment selon « Region »/);
   });
 
   it("ne conclut pas à une différence selon le canal (aucune n'a été simulée)", () => {
     const t = res.tests.find((x) => x.type === "comparaison" && x.dimension === "Canal") as ComparaisonGroupes;
     expect(t.methode).toBe("t-welch");
     expect(t.significatif).toBe(false);
-    expect(interpreterTest(t)).toMatch(/^Aucune différence démontrée/);
+    expect(interpreterTest(t)).toMatch(/^Non : rien ne prouve/);
   });
 
   it("ne trouve pas de lien entre région et canal", () => {
@@ -56,7 +56,7 @@ describe("tests statistiques sur un fichier", () => {
     const r = analyserColonnes(["Ville", "Region", "Rang"], c, ["Ville", "Region", "Rang"]);
     const lien = r.tests.find((x) => x.type === "lien") as LienCategories;
     expect(lien.prudences).toContain("redondant");
-    expect(interpreterTest(lien)).toMatch(/découle de l'autre/);
+    expect(interpreterTest(lien)).toMatch(/disent presque la même chose/);
   });
 
   it("le rapport rédigé reprend le résultat significatif", () => {
