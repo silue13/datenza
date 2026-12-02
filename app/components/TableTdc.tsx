@@ -92,7 +92,7 @@ export default function TableTdc({
   }, [unitesColonnes]);
 
   return (
-    <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+    <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl" tabIndex={0} role="region" aria-label="Tableau croisé dynamique">
       <table className="w-full text-xs text-left border-collapse">
         <thead>
           <tr className="bg-purple-50 dark:bg-purple-950/40 border-b border-slate-200 dark:border-slate-800 text-purple-900 dark:text-purple-200 font-bold">
