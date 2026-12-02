@@ -2,6 +2,7 @@
 
 import { useAppareil } from "../hooks/useAppareil";
 import { Download, Monitor, Smartphone } from "lucide-react";
+import { TELECHARGEMENTS } from "../../lib/telechargements";
 
 interface Props {
   className?: string;
@@ -15,7 +16,7 @@ export default function BoutonTelechargementAdaptatif({ className = "", variante
 
   const config = {
     windows: {
-      href: "/datenza.msi",
+      href: TELECHARGEMENTS.windows.href,
       nomFichier: "DATENZA-Setup.msi",
       titre: "Télécharger pour Windows",
       label: "Installer sur Windows (.msi)",
@@ -26,7 +27,7 @@ export default function BoutonTelechargementAdaptatif({ className = "", variante
       autreLabel: "Besoin de la version Android ?",
     },
     android: {
-      href: "/datenza.apk",
+      href: TELECHARGEMENTS.android.href,
       nomFichier: "DATENZA.apk",
       titre: "Télécharger pour Android",
       label: "Installer sur Android (.apk)",
@@ -37,7 +38,7 @@ export default function BoutonTelechargementAdaptatif({ className = "", variante
       autreLabel: "Besoin de la version Windows ?",
     },
     autre: {
-      href: "/datenza.msi",
+      href: TELECHARGEMENTS.windows.href,
       nomFichier: "DATENZA-Setup.msi",
       titre: "Télécharger DATENZA",
       label: "Télécharger DATENZA",
@@ -51,8 +52,8 @@ export default function BoutonTelechargementAdaptatif({ className = "", variante
 
   const IconePrincipale = config.icone;
   const configAutre = config.autreOs === "android"
-    ? { href: "/datenza.apk", download: "DATENZA.apk", label: "Android (.apk)" }
-    : { href: "/datenza.msi", download: "DATENZA-Setup.msi", label: "Windows (.msi)" };
+    ? { href: TELECHARGEMENTS.android.href, download: "DATENZA.apk", label: "Android (.apk)" }
+    : { href: TELECHARGEMENTS.windows.href, download: "DATENZA-Setup.msi", label: "Windows (.msi)" };
 
   // Rendu compact (idéal pour la barre latérale)
   if (variante === "compact") {

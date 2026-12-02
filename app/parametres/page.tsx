@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { appliquerTheme, enregistrerTheme, lireTheme, type Theme } from "../../lib/prefs";
+import { TELECHARGEMENTS } from "../../lib/telechargements";
 
 
 const THEMES: { id: Theme; nom: string; aide: string; Icone: LucideIcon }[] = [
@@ -71,21 +72,21 @@ export default function ParametresPage() {
   // Configurations des installateurs selon la plateforme
   const configurationsBinaires = {
     android: {
-      href: "/datenza.apk?v=2",
+      href: TELECHARGEMENTS.android.href,
       download: "DATENZA.apk",
       label: "Télécharger pour Android (.apk)",
       couleur: "bg-emerald-600 hover:bg-emerald-700",
       Icone: Smartphone,
     },
     mac: {
-      href: "/datenza.dmg",
+      href: TELECHARGEMENTS.mac.href,
       download: "DATENZA.dmg",
       label: "Télécharger pour macOS (.dmg)",
       couleur: "bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100",
       Icone: Laptop,
     },
     windows: {
-      href: "/datenza.msi",
+      href: TELECHARGEMENTS.windows.href,
       download: "DATENZA-Setup.msi",
       label: "Télécharger pour Windows (.msi)",
       couleur: "bg-blue-600 hover:bg-blue-700",
@@ -200,7 +201,7 @@ export default function ParametresPage() {
 
             {plateforme !== "android" && (
               <a
-                href="/datenza.apk?v=2"
+                href={TELECHARGEMENTS.android.href}
                 download="DATENZA.apk"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -222,7 +223,7 @@ export default function ParametresPage() {
 
             {plateforme !== "windows" && (
               <a
-                href="/datenza.msi"
+                href={TELECHARGEMENTS.windows.href}
                 download="DATENZA-Setup.msi"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -234,7 +235,7 @@ export default function ParametresPage() {
 
             {plateforme !== "mac" && (
               <a
-                href="/datenza.dmg"
+                href={TELECHARGEMENTS.mac.href}
                 download="DATENZA.dmg"
                 target="_blank"
                 rel="noopener noreferrer"

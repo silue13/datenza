@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, Share, PlusSquare, X, Smartphone, Monitor, Laptop } from "lucide-react";
 import { useAppareil } from "../hooks/useAppareil";
+import { TELECHARGEMENTS } from "../../lib/telechargements";
 
 export default function BoutonInstallerApp() {
   const { systeme: os, autonome: estInstalle } = useAppareil();
@@ -30,7 +31,7 @@ export default function BoutonInstallerApp() {
       {/* Android (.apk) */}
       {os === "android" && (
         <a
-          href="/datenza.apk?v=2"
+          href={TELECHARGEMENTS.android.href}
           download="DATENZA.apk"
           target="_blank"
           rel="noopener noreferrer"
@@ -44,7 +45,7 @@ export default function BoutonInstallerApp() {
       {/* macOS (.dmg) */}
       {os === "mac" && (
         <a
-          href="/datenza.dmg"
+          href={TELECHARGEMENTS.mac.href}
           download="DATENZA.dmg"
           target="_blank"
           rel="noopener noreferrer"
@@ -58,7 +59,7 @@ export default function BoutonInstallerApp() {
       {/* Windows (.msi) */}
       {os === "windows" && (
         <a
-          href="/datenza.msi"
+          href={TELECHARGEMENTS.windows.href}
           download="DATENZA-Setup.msi"
           target="_blank"
           rel="noopener noreferrer"

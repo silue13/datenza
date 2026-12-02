@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import LogoDatenza from "./LogoDatenza";
 import BoutonInstallerApp from "./BoutonInstallerApp";
+import { TELECHARGEMENTS } from "../../lib/telechargements";
 
 const navigation = [
   { name: "Accueil", href: "/", icon: Home },
@@ -37,7 +38,7 @@ export default function Sidebar() {
   const os: "windows" | "android" = systeme === "android" ? "android" : "windows";
 
   const estAndroid = os === "android";
-  const lienTelechargement = estAndroid ? "/datenza.apk?v=2" : "/datenza.msi?v=2";
+  const lienTelechargement = estAndroid ? TELECHARGEMENTS.android.href : TELECHARGEMENTS.windows.href;
   const nomFichierTelecharge = estAndroid ? "DATENZA.apk" : "DATENZA-Setup.msi";
   const libelleBouton = estAndroid ? "Télécharger pour Android (.apk)" : "Télécharger pour Windows (.msi)";
   const texteInfoBouton = estAndroid ? "Télécharger le package Android" : "Télécharger l'installateur Windows";
