@@ -1,5 +1,6 @@
 // lib/analyse/graphique.ts — calcul des séries d'un graphique, séparé de l'affichage pour être testable.
 import { arrondir, estValeurVide, parseNombre, percentile, type Cellule } from "./utils";
+import { ordonnerMesures } from "./mesures";
 import { clePeriode, convertirDate, detecterOrdreDate, estAnnee, trierChronologiquement, type OrdreDate } from "./dates";
 
 export type AgregationGraphique =
@@ -445,6 +446,8 @@ export interface GraphiqueRecommande {
   limite: number;
   horizontal: boolean;
   empile: boolean;
+  /** Une courbe par valeur de cette colonne (ex. l'évolution du montant pour chaque canal). */
+  legende?: string;
 }
 
 export interface ColonnesClassees {
@@ -481,8 +484,7 @@ export function recommanderGraphiques(
   const additives = mesures.filter((m) => operation(m) === "somme");
   const moyennes = mesures.filter((m) => operation(m) === "moyenne");
   // Mesure principale : un total explicite d'abord, sinon le premier volume, sinon la première mesure
-  const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const principale = additives.find((m) => /(total|global|ensemble)/.test(norm(m))) ?? additives[0] ?? mesures[0] ?? null;
+  const principale = ordonnerMesures(additives)[0] ?? ordonnerMesures(mesures)[0] ?? null;
 
   // Dimensions avec leur nombre de catégories
   const dims = colonnes.categorielles
@@ -538,8 +540,28 @@ export function recommanderGraphiques(
     });
   }
 
-  // Plusieurs volumes comparables (hors total) : côte à côte selon la dimension synthétique, ou dans le temps
-  const composantes = additives.filter((m) => m !== principale).slice(0, 3);
+  // Plusieurs volumes comparables (hors total) : côte à côte selon la dimension synthétique, ou dans le temps.
+  // Seulement des volumes du même ordre de grandeur (rapport de 10 au plus) : sur une même échelle, une quantité
+  // de 56 000 à côté d'une marge de 68 millions donnerait des barres invisibles.
+  const totalAbsolu = (m: string) => {
+    const idx = entetes.indexOf(m);
+    let t = 0;
+    for (const l of corps) {
+      const x = parseNombre(l[idx]);
+      if (x !== null) t += Math.abs(x);
+    }
+    return t;
+  };
+  const candidates = additives
+    .filter((m) => m !== principale)
+    .map((m) => ({ m, t: totalAbsolu(m) }))
+    .filter((c) => c.t > 0)
+    .sort((a, b) => b.t - a.t);
+  const composantes = candidates
+    .filter((c) => c.t * 10 >= (candidates[0]?.t ?? 0))
+    .slice(0, 3)
+    .map((c) => c.m)
+    .sort((a, b) => additives.indexOf(a) - additives.indexOf(b));
   const axeCompare = synthetique?.nom ?? temps ?? fine?.nom ?? null;
   if (composantes.length >= 2 && axeCompare) {
     recos.push({
@@ -547,6 +569,16 @@ export function recommanderGraphiques(
       titre: `${composantes.map(nomLisible).join(", ")} par ${nomLisible(axeCompare)}`,
       type: axeCompare === temps ? "Courbe" : "Barres",
       x: axeCompare, mesures: composantes, agregation: "Somme", limite: axeCompare === temps ? 60 : 8, horizontal: false, empile: false,
+    });
+  }
+
+  // Évolution détaillée : une courbe par valeur de la dimension synthétique (6 au plus), pour voir qui tire la tendance
+  if (recos.length < 4 && temps && synthetique && synthetique.nb <= 6) {
+    recos.push({
+      cle: `temps-${principale}-${synthetique.nom}`,
+      titre: `Évolution : ${lib(principale)} par ${nomLisible(synthetique.nom)}`,
+      type: "Courbe",
+      x: temps, mesures: [principale], legende: synthetique.nom, agregation: agg(principale), limite: 120, horizontal: false, empile: false,
     });
   }
 

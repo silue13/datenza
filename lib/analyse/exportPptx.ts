@@ -1,4 +1,6 @@
 import pptxgen from "pptxgenjs";
+import { PALETTE_SERIES } from "./themeGraphique";
+import { ETAPES_RAPPORT, titreEtape, type IdEtapeRapport } from "./etapes";
 import { trierChronologiquement } from "./dates";
 import { expliquerGraphique } from "./graphique";
 import { parseNombre } from "./utils";
@@ -151,16 +153,8 @@ const COULEURS = {
   bordureForte: "CBD5E1",
 };
 
-const PALETTE_CHARTS = [
-  COULEURS.bleuCobalt,
-  COULEURS.cyan,
-  "4F46E5",
-  COULEURS.ambre,
-  COULEURS.vert,
-  "DB2777",
-  COULEURS.fondCartouche,
-  "0D9488",
-];
+// Même palette que l'écran (lib/analyse/themeGraphique.ts), sans le « # » attendu par PowerPoint
+const PALETTE_CHARTS = PALETTE_SERIES.map((c) => c.slice(1).toUpperCase());
 
 function parserNombreLocal(val: unknown): number | null {
   if (val === null || val === undefined || val === "") return null;
@@ -234,18 +228,29 @@ function nettoyerTexteProfessionnel(texte?: string): string {
   return t;
 }
 
-/** Ajoute un en-tête de diapositive normé et rigoureux */
-function ajouterEnteteSlide(slide: pptxgen.Slide, surtitre: string, titre: string, pptx: pptxgen) {
+/**
+ * En-tête de diapositive : l'étape de l'analyse (« 3. Statistiques », comme dans l'application), le titre,
+ * et à droite le rappel des cinq étapes, celle en cours en bleu.
+ */
+function ajouterEnteteSlide(slide: pptxgen.Slide, etape: IdEtapeRapport, titre: string, pptx: pptxgen, complement?: string) {
   slide.addShape(pptx.ShapeType.rect, {
     x: 0, y: 0, w: 13.33, h: 0.08, fill: { color: COULEURS.bleuCobalt }, line: { color: COULEURS.bleuCobalt },
   });
 
-  slide.addText(surtitre.toUpperCase(), {
-    x: 0.8, y: 0.42, w: 11.5, h: 0.22, fontFace: "Calibri", fontSize: 9, bold: true, color: COULEURS.bleuCobalt, charSpacing: 1.5,
+  slide.addText(complement ? `${titreEtape(etape)}, ${complement}` : titreEtape(etape), {
+    x: 0.8, y: 0.38, w: 5.2, h: 0.26, fontFace: "Calibri", fontSize: 11, bold: true, color: COULEURS.bleuCobalt,
   });
 
+  slide.addText(
+    ETAPES_RAPPORT.map((e, i) => ({
+      text: `${i + 1}. ${e.titre}${i < ETAPES_RAPPORT.length - 1 ? "     " : ""}`,
+      options: { bold: e.id === etape, color: e.id === etape ? COULEURS.bleuCobalt : "94A3B8" },
+    })),
+    { x: 6.0, y: 0.38, w: 6.53, h: 0.26, fontFace: "Calibri", fontSize: 8.5, align: "right" as const }
+  );
+
   slide.addText(titre, {
-    x: 0.8, y: 0.68, w: 11.5, h: 0.45, fontFace: "Calibri", fontSize: 19, bold: true, color: COULEURS.textePrincipal,
+    x: 0.8, y: 0.68, w: 11.73, h: 0.45, fontFace: "Calibri", fontSize: 19, bold: true, color: COULEURS.textePrincipal, fit: "shrink",
   });
 
   slide.addShape(pptx.ShapeType.line, {
@@ -267,7 +272,7 @@ function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
   // --- Diapositive de synthèse : question, verdict, preuve ---
   const slide = pptx.addSlide();
   slide.background = { color: COULEURS.fondClair };
-  ajouterEnteteSlide(slide, "TESTS STATISTIQUES", "Ce que les données démontrent, et ce qu'elles ne démontrent pas", pptx);
+  ajouterEnteteSlide(slide, "statistiques", "Ce que les données démontrent, et ce qu'elles ne démontrent pas", pptx, "tests");
 
   const entete = (text: string, align: "left" | "center" = "left") => ({
     text, options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10, align },
@@ -301,7 +306,7 @@ function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
   slide.addShape(pptx.ShapeType.rect, {
     x: 8.65, y: 1.45, w: 3.85, h: 0.45, fill: { color: COULEURS.fondCartouche }, line: { color: COULEURS.fondCartouche },
   });
-  slide.addText("À RETENIR", {
+  slide.addText("À retenir", {
     x: 8.9, y: 1.55, w: 3.4, h: 0.25, fontFace: "Calibri", fontSize: 9, bold: true, color: COULEURS.texteBlanc, charSpacing: 1,
   });
   const demontres = tests.filter((t) => verdictTest(t) === "demontre").slice(0, 2);
@@ -320,7 +325,7 @@ function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
   for (const t of ecarts) {
     const sl = pptx.addSlide();
     sl.background = { color: COULEURS.fondClair };
-    ajouterEnteteSlide(sl, "ÉCART DÉMONTRÉ ENTRE GROUPES", `${t.mesure} selon ${t.dimension}`, pptx);
+    ajouterEnteteSlide(sl, "statistiques", `${t.mesure} selon ${t.dimension}`, pptx, "écart démontré");
 
     const groupes = t.groupes;
     const min = Math.min(...groupes.map((g) => g.moustacheBasse));
@@ -363,7 +368,7 @@ function ajouterSlidesTests(pptx: pptxgen, testsBruts: TestStatistique[]) {
       x: 8.75, y: 1.45, w: 3.75, h: 5.4, rectRadius: 0.08, fill: { color: COULEURS.fondCarte }, line: { color: COULEURS.bordure, width: 1 },
     });
     sl.addShape(pptx.ShapeType.rect, { x: 8.75, y: 1.45, w: 0.1, h: 5.4, fill: { color: COULEURS.vert }, line: { color: COULEURS.vert } });
-    sl.addText("CONCLUSION", {
+    sl.addText("Conclusion", {
       x: 9.05, y: 1.6, w: 3.3, h: 0.25, fontFace: "Calibri", fontSize: 9, bold: true, color: COULEURS.vert, charSpacing: 1,
     });
     sl.addText(interpreterTest(t), {
@@ -488,7 +493,7 @@ function genererTdcAutoAjuste(entetes: string[], corps: DonneesExportPptx["corps
 
   return {
     titre: "TABLEAU CROISÉ DYNAMIQUE DE SYNTHÈSE",
-    sousTitre: `Croisement décisionnel : ${nettoyerNomMetier(dimLigne.nom)} × ${nettoyerNomMetier(dimCol.nom)} (${metrique ? "Mesure : " + nettoyerNomMetier(metrique.nom) : "Comptage"})`,
+    sousTitre: `${metrique ? nettoyerNomMetier(metrique.nom) : "Nombre de lignes"} par ${nettoyerNomMetier(dimLigne.nom)} et ${nettoyerNomMetier(dimCol.nom)}`,
     entetes: entetesFinales,
     lignes: tableauLignes,
     colWidths,
@@ -640,7 +645,7 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = "DATENZA Executive";
   pptx.company = "DATENZA Business Intelligence";
-  pptx.title = `Rapport Stratégique - ${nettoyerNomMetier(donnees.nomProjet) || "Audit"}`;
+  pptx.title = `Analyse de ${nettoyerNomMetier(donnees.nomProjet) || "vos données"}`;
 
   const dateAujourdhui = new Date().toLocaleDateString("fr-FR", {
     year: "numeric",
@@ -658,29 +663,28 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
     x: 0, y: 0, w: 13.33, h: 0.12, fill: { color: COULEURS.bleuCobalt }, line: { color: COULEURS.bleuCobalt },
   });
 
-  slideGarde.addText("DATENZA · AUDIT & BUSINESS INTELLIGENCE", {
-    x: 1.0, y: 1.5, w: 8.0, h: 0.35, fontFace: "Calibri", fontSize: 10.5, bold: true, color: COULEURS.cyan, charSpacing: 2,
+  const nomProjetPropre = nettoyerNomMetier(donnees.nomProjet || "vos données");
+  slideGarde.addText("Rapport d'analyse DATENZA", {
+    x: 1.0, y: 1.5, w: 8.0, h: 0.35, fontFace: "Calibri", fontSize: 13, bold: true, color: "7DD3FC",
   });
-
-  slideGarde.addText("Rapport Décisionnel &\nAnalyse Stratégique", {
-    x: 1.0, y: 2.0, w: 10.0, h: 1.8, fontFace: "Calibri", fontSize: 38, bold: true, color: COULEURS.texteBlanc, lineSpacingMultiple: 1.1,
+  slideGarde.addText(`Analyse de « ${nomProjetPropre} »`, {
+    x: 1.0, y: 1.95, w: 11.33, h: 1.3, fontFace: "Calibri", fontSize: 36, bold: true, color: COULEURS.texteBlanc, fit: "shrink", valign: "top",
   });
-
-  const nomProjetPropre = nettoyerNomMetier(donnees.nomProjet || "Jeu de données consolidé");
-  slideGarde.addText(`Périmètre audité : ${nomProjetPropre}`, {
-    x: 1.0, y: 4.1, w: 9.5, h: 0.5, fontFace: "Calibri", fontSize: 15, color: "CBD5E1",
+  slideGarde.addText(`${donnees.corps.length.toLocaleString("fr-FR")} lignes et ${donnees.entetes.length} colonnes, édition du ${dateAujourdhui}`, {
+    x: 1.0, y: 3.3, w: 11.33, h: 0.4, fontFace: "Calibri", fontSize: 14, color: "CBD5E1",
   });
-
   slideGarde.addShape(pptx.ShapeType.line, {
-    x: 1.0, y: 4.8, w: 11.33, h: 0, line: { color: COULEURS.fondCartouche, width: 1 },
+    x: 1.0, y: 4.35, w: 11.33, h: 0, line: { color: COULEURS.fondCartouche, width: 1 },
   });
-
-  slideGarde.addText(`Édition du ${dateAujourdhui} | Confidentiel Direction`, {
-    x: 1.0, y: 5.0, w: 6.0, h: 0.3, fontFace: "Calibri", fontSize: 11, color: COULEURS.texteDiscret,
-  });
-
-  slideGarde.addText("EXECUTIVE DELIVERABLE", {
-    x: 9.33, y: 5.0, w: 3.0, h: 0.3, fontFace: "Calibri", fontSize: 10.5, bold: true, align: "right" as const, color: COULEURS.cyan, charSpacing: 1.5,
+  // Sommaire : les mêmes étapes que dans l'application
+  ETAPES_RAPPORT.forEach((e, i) => {
+    const x = 1.0 + i * 2.27;
+    slideGarde.addText(String(i + 1), {
+      x, y: 4.65, w: 0.42, h: 0.42, shape: pptx.ShapeType.ellipse, fill: { color: COULEURS.bleuAccent }, align: "center" as const, valign: "middle" as const,
+      fontFace: "Calibri", fontSize: 12, bold: true, color: COULEURS.texteBlanc,
+    });
+    slideGarde.addText(e.titre, { x: x + 0.52, y: 4.6, w: 1.7, h: 0.28, fontFace: "Calibri", fontSize: 12, bold: true, color: COULEURS.texteBlanc });
+    slideGarde.addText(e.resume, { x: x + 0.52, y: 4.88, w: 1.7, h: 0.25, fontFace: "Calibri", fontSize: 9.5, color: "94A3B8" });
   });
 
   // ==========================================
@@ -688,7 +692,7 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
   // ==========================================
   const slideKpis = pptx.addSlide();
   slideKpis.background = { color: COULEURS.fondClair };
-  ajouterEnteteSlide(slideKpis, "VOLUMÉTRIE & QUALITÉ DES DONNÉES", "Cadrage du périmètre et intégrité du classeur", pptx);
+  ajouterEnteteSlide(slideKpis, "donnees", "État du fichier et colonnes analysées", pptx);
 
   const totalLignes = donnees.corps.length;
   const totalColonnes = donnees.entetes.length;
@@ -696,43 +700,55 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
   const completude = donnees.analyse?.tauxRemplissage ? `${donnees.analyse.tauxRemplissage} %` : "100 %";
 
   const cartesMetrics = [
-    { titre: "LIGNES EXPLOITABLES", valeur: totalLignes.toLocaleString("fr-FR"), sub: "Enregistrements complets", color: COULEURS.bleuCobalt },
-    { titre: "VARIABLES AUDITÉES", valeur: totalColonnes.toString(), sub: "Champs dimensionnels", color: COULEURS.cyan },
-    { titre: "TAUX DE COMPLÉTUDE", valeur: completude, sub: "Données intègres", color: COULEURS.vert },
-    { titre: "DOUBLONS PURGÉS", valeur: doublons.toString(), sub: doublons === 0 ? "Aucune redondance" : "Lignes doublons", color: doublons > 0 ? COULEURS.rose : COULEURS.texteDiscret },
+    { titre: "Lignes", valeur: totalLignes.toLocaleString("fr-FR"), sub: "enregistrements analysés", color: COULEURS.bleuCobalt },
+    { titre: "Colonnes", valeur: totalColonnes.toString(), sub: "champs du fichier", color: COULEURS.bleuCobalt },
+    { titre: "Remplissage", valeur: completude, sub: completude === "100 %" ? "aucune cellule vide" : "des cellules sont remplies", color: COULEURS.vert },
+    { titre: "Doublons retirés", valeur: doublons.toString(), sub: doublons === 0 ? "aucun doublon" : "lignes identiques", color: doublons > 0 ? COULEURS.rose : COULEURS.texteDiscret },
   ];
 
   cartesMetrics.forEach((m, idx) => {
     const posX = 0.8 + idx * 2.95;
     slideKpis.addShape(pptx.ShapeType.roundRect, {
-      x: posX, y: 1.45, w: 2.8, h: 1.65, rectRadius: 0.08, fill: { color: COULEURS.fondCarte }, line: { color: COULEURS.bordure, width: 1 },
+      x: posX, y: 1.45, w: 2.8, h: 1.35, rectRadius: 0.08, fill: { color: COULEURS.fondCarte }, line: { color: COULEURS.bordure, width: 1 },
     });
-    slideKpis.addText(m.titre, { x: posX + 0.2, y: 1.65, w: 2.4, h: 0.22, fontFace: "Calibri", fontSize: 8.5, bold: true, color: COULEURS.texteDiscret, charSpacing: 0.5 });
-    slideKpis.addText(m.valeur, { x: posX + 0.2, y: 1.95, w: 2.4, h: 0.55, fontFace: "Calibri", fontSize: 26, bold: true, color: m.color });
-    slideKpis.addText(m.sub, { x: posX + 0.2, y: 2.65, w: 2.4, h: 0.25, fontFace: "Calibri", fontSize: 9.5, color: COULEURS.texteSecondaire });
+    slideKpis.addText(m.titre, { x: posX + 0.2, y: 1.6, w: 2.4, h: 0.24, fontFace: "Calibri", fontSize: 10, bold: true, color: COULEURS.texteDiscret });
+    slideKpis.addText(m.valeur, { x: posX + 0.2, y: 1.86, w: 2.4, h: 0.5, fontFace: "Calibri", fontSize: 24, bold: true, color: m.color });
+    slideKpis.addText(m.sub, { x: posX + 0.2, y: 2.38, w: 2.4, h: 0.24, fontFace: "Calibri", fontSize: 9.5, color: COULEURS.texteSecondaire });
   });
 
-  // Panneau bas : Répertoire des dimensions structurées
-  slideKpis.addShape(pptx.ShapeType.roundRect, {
-    x: 0.8, y: 3.35, w: 11.65, h: 3.5, rectRadius: 0.08, fill: { color: COULEURS.fondCarte }, line: { color: COULEURS.bordure, width: 1 },
+  // Une ligne par colonne : nature et remplissage (deux tableaux côte à côte au-delà de 8 colonnes)
+  const LIBELLES_NATURE: Record<string, string> = { numerique: "Nombre", categorielle: "Catégorie", date: "Date", booleen: "Oui / non", identifiant: "Identifiant", texte: "Texte" };
+  const stats = (donnees.analyse?.statistiques ?? {}) as Record<string, { type?: string; tauxRemplissage?: number }>;
+  const colonnes = donnees.entetes.filter((c) => c.toLowerCase() !== "fichier source");
+  const MAX_PAR_TABLEAU = 8;
+  const affichees = colonnes.slice(0, MAX_PAR_TABLEAU * 2);
+  const enTeteColonnes = ["Colonne", "Nature", "Remplissage"].map((t, i) => ({
+    text: t, options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10, align: (i === 0 ? "left" : "center") as "left" | "center" },
+  }));
+  const groupes = affichees.length > MAX_PAR_TABLEAU ? [affichees.slice(0, Math.ceil(affichees.length / 2)), affichees.slice(Math.ceil(affichees.length / 2))] : [affichees];
+  groupes.forEach((groupe, g) => {
+    const largeur = groupes.length > 1 ? 5.7 : 11.73;
+    slideKpis.addTable(
+      [
+        enTeteColonnes,
+        ...groupe.map((c, i) => {
+          const fond = { color: i % 2 === 0 ? COULEURS.fondCarte : COULEURS.fondClair };
+          const st = stats[c];
+          return [
+            { text: nettoyerNomMetier(c), options: { bold: true, fill: fond, fontSize: 10 } },
+            { text: LIBELLES_NATURE[st?.type ?? ""] ?? "—", options: { fill: fond, fontSize: 10, align: "center" as const } },
+            { text: typeof st?.tauxRemplissage === "number" ? `${st.tauxRemplissage} %` : "—", options: { fill: fond, fontSize: 10, align: "center" as const } },
+          ];
+        }),
+      ],
+      { x: 0.8 + g * 6.03, y: 3.05, w: largeur, colW: [largeur * 0.5, largeur * 0.25, largeur * 0.25], rowH: 0.36, fontFace: "Calibri", border: { pt: 0.75, color: COULEURS.bordure } }
+    );
   });
-
-  slideKpis.addShape(pptx.ShapeType.rect, {
-    x: 0.8, y: 3.35, w: 11.65, h: 0.45, fill: { color: COULEURS.fondSubtil }, line: { color: COULEURS.bordure, width: 1 },
-  });
-  slideKpis.addText("RÉPERTOIRE QUALIFIÉ DES CHAMPS D'ANALYSE", {
-    x: 1.1, y: 3.45, w: 11.0, h: 0.25, fontFace: "Calibri", fontSize: 9.5, bold: true, color: COULEURS.textePrincipal, charSpacing: 1,
-  });
-
-  const colonnesNettoyees = donnees.entetes
-    .filter((col) => col.toLowerCase() !== "fichier source")
-    .slice(0, 18)
-    .map((col) => `• ${nettoyerNomMetier(col)}`)
-    .join("        ");
-
-  slideKpis.addText(colonnesNettoyees || "Variables disponibles intégrées.", {
-    x: 1.1, y: 4.15, w: 11.0, h: 2.4, fontFace: "Calibri", fontSize: 11, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.5,
-  });
+  if (colonnes.length > affichees.length) {
+    slideKpis.addText(`et ${colonnes.length - affichees.length} autre(s) colonne(s), détaillées dans le classeur Excel.`, {
+      x: 0.8, y: 6.75, w: 11.73, h: 0.3, fontFace: "Calibri", fontSize: 9.5, italic: true, color: COULEURS.texteDiscret,
+    });
+  }
 
   // ==========================================
   // SLIDE 3 : DIAGNOSTIC EXÉCUTIF
@@ -740,35 +756,35 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
   if (donnees.rapport && donnees.rapport.length > 0) {
     const slideDiag = pptx.addSlide();
     slideDiag.background = { color: COULEURS.fondClair };
-    ajouterEnteteSlide(slideDiag, "POINTS DE VIGILANCE & DIAGNOSTIC", "Synthèse managériale extraite des données", pptx);
+    ajouterEnteteSlide(slideDiag, "synthese", "Faits marquants", pptx);
 
     const libellesTypes: Record<string, { titre: string; couleur: string }> = {
-      intro: { titre: "CADRAGE DU PÉRIMÈTRE", couleur: COULEURS.bleuCobalt },
-      qualite: { titre: "INTÉGRITÉ & CONTRÔLE QUALITÉ", couleur: COULEURS.vert },
-      mesure: { titre: "INDICATEUR CLÉ DE PERFORMANCE", couleur: COULEURS.cyan },
-      numerique: { titre: "DISTRIBUTION CHIFFRÉE", couleur: COULEURS.bleuCobalt },
-      categorie: { titre: "SEGMENTATION STRATÉGIQUE", couleur: COULEURS.ambre },
-      anomalie: { titre: "POINT DE VIGILANCE CRITIQUE", couleur: COULEURS.rose },
-      correlation: { titre: "RELATION ENTRE VARIABLES", couleur: COULEURS.cyan },
-      test: { titre: "TEST STATISTIQUE", couleur: COULEURS.vert },
+      mesure: { titre: "Chiffre clé", couleur: COULEURS.cyan },
+      categorie: { titre: "Répartition", couleur: COULEURS.ambre },
+      anomalie: { titre: "Point de vigilance", couleur: COULEURS.rose },
     };
 
-    donnees.rapport.slice(0, 4).forEach((bloc, idx) => {
-      const posY = 1.45 + idx * 1.32;
+    // L'état du fichier (étape 1), les chiffres par colonne, corrélations et tests (étape 3) ont leurs diapositives
+    const exclus = new Set(["intro", "qualite", "numerique", "correlation", "test"]);
+    const faits = donnees.rapport.filter((b) => !exclus.has(b.type.toLowerCase()) && !b.texte.includes("Fichier Source")).slice(0, 6);
+    const faitsAffiches = faits.length ? faits : donnees.rapport.slice(0, 4);
+    faitsAffiches.forEach((bloc, idx) => {
+      const posX = 0.8 + (idx % 2) * 5.95;
+      const posY = 1.45 + Math.floor(idx / 2) * 1.8;
       slideDiag.addShape(pptx.ShapeType.roundRect, {
-        x: 0.8, y: posY, w: 11.65, h: 1.15, rectRadius: 0.08, fill: { color: COULEURS.fondCarte }, line: { color: COULEURS.bordure, width: 1 },
+        x: posX, y: posY, w: 5.78, h: 1.62, rectRadius: 0.08, fill: { color: COULEURS.fondCarte }, line: { color: COULEURS.bordure, width: 1 },
       });
 
-      const meta = libellesTypes[bloc.type.toLowerCase()] || { titre: "CONSTAT ANALYTIQUE", couleur: COULEURS.bleuCobalt };
+      const meta = libellesTypes[bloc.type.toLowerCase()] || { titre: "Constat", couleur: COULEURS.bleuCobalt };
 
       slideDiag.addShape(pptx.ShapeType.rect, {
-        x: 0.8, y: posY, w: 0.1, h: 1.15, fill: { color: meta.couleur }, line: { color: meta.couleur },
+        x: posX, y: posY, w: 0.08, h: 1.62, fill: { color: meta.couleur }, line: { color: meta.couleur },
       });
       slideDiag.addText(meta.titre, {
-        x: 1.1, y: posY + 0.15, w: 6.0, h: 0.22, fontFace: "Calibri", fontSize: 8.5, bold: true, color: meta.couleur, charSpacing: 1,
+        x: posX + 0.28, y: posY + 0.14, w: 5.3, h: 0.24, fontFace: "Calibri", fontSize: 10, bold: true, color: meta.couleur,
       });
       slideDiag.addText(nettoyerTexteProfessionnel(bloc.texte), {
-        x: 1.1, y: posY + 0.42, w: 11.1, h: 0.62, fontFace: "Calibri", fontSize: 10.5, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.25,
+        x: posX + 0.28, y: posY + 0.42, w: 5.3, h: 1.1, fontFace: "Calibri", fontSize: 10.5, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.2, valign: "top", fit: "shrink",
       });
     });
   }
@@ -783,13 +799,13 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
   if (correlations.length > 0 || donnees.syntheseCorrelationsIA) {
     const slideCorr = pptx.addSlide();
     slideCorr.background = { color: COULEURS.fondClair };
-    ajouterEnteteSlide(slideCorr, "ANALYSE D'INTERACTIONS & CORRÉLATIONS", "Liens de dépendance statistique et dynamique croisée", pptx);
+    ajouterEnteteSlide(slideCorr, "statistiques", "Liens entre les mesures", pptx, "corrélations");
 
     const lignesCorr = [
       [
-        { text: "Variables Associées", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10 } },
+        { text: "Colonnes", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10 } },
         { text: "Coefficient (r)", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, align: "center" as const, fontSize: 10 } },
-        { text: "Interprétation Statistique", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10 } },
+        { text: "Lecture", options: { bold: true, fill: { color: COULEURS.fondSombre }, color: COULEURS.texteBlanc, fontSize: 10 } },
       ],
       ...correlations.map((c, i: number) => {
         const estForte = Math.abs(c.coefficient) >= 0.7;
@@ -812,25 +828,27 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
       }),
     ];
 
+    // Le panneau « À retenir » prend la hauteur du tableau (3 pouces au moins pour son texte)
+    const hauteurCorr = Math.max(3.2, Math.min(correlations.length * 0.65 + 0.6, 5.2));
     slideCorr.addTable(lignesCorr, {
       x: 0.8, y: 1.45, w: 7.2, h: Math.min(correlations.length * 0.65 + 0.6, 5.2),
       fontSize: 9.5, fontFace: "Calibri", border: { pt: 0.75, color: COULEURS.bordure },
     });
 
     slideCorr.addShape(pptx.ShapeType.roundRect, {
-      x: 8.3, y: 1.45, w: 4.15, h: 5.2, rectRadius: 0.08, fill: { color: COULEURS.fondCarte }, line: { color: COULEURS.bordure, width: 1 },
+      x: 8.3, y: 1.45, w: 4.15, h: hauteurCorr, rectRadius: 0.08, fill: { color: COULEURS.fondCarte }, line: { color: COULEURS.bordure, width: 1 },
     });
 
     slideCorr.addShape(pptx.ShapeType.rect, {
       x: 8.3, y: 1.45, w: 4.15, h: 0.45, fill: { color: COULEURS.fondCartouche }, line: { color: COULEURS.fondCartouche },
     });
-    slideCorr.addText("GRILLE D'ARBITRAGE STATISTIQUE", {
-      x: 8.55, y: 1.55, w: 3.65, h: 0.25, fontFace: "Calibri", fontSize: 9, bold: true, color: COULEURS.texteBlanc, charSpacing: 1,
+    slideCorr.addText("À retenir", {
+      x: 8.55, y: 1.55, w: 3.65, h: 0.25, fontFace: "Calibri", fontSize: 10, bold: true, color: COULEURS.texteBlanc,
     });
 
     if (donnees.syntheseCorrelationsIA) {
       slideCorr.addText(nettoyerTexteProfessionnel(donnees.syntheseCorrelationsIA), {
-        x: 8.55, y: 2.1, w: 3.65, h: 4.3, fontFace: "Calibri", fontSize: 10, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.3,
+        x: 8.55, y: 2.1, w: 3.65, h: hauteurCorr - 0.8, fontFace: "Calibri", fontSize: 10, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.3, valign: "top", fit: "shrink",
       });
     } else {
       const relationForte = correlations.find((c) => c.coefficient >= 0.7);
@@ -839,30 +857,25 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
 
       let texteSynthese = "";
 
-      if (coefMax < 0.40) {
+      // Une corrélation dit que deux colonnes varient ensemble, pas que l'une fait varier l'autre
+      if (coefMax < 0.4) {
         texteSynthese = [
-          "• INDÉPENDANCE DES VARIABLES (r < 0.40) :",
-          "Les variables analysées n'affichent pas de dépendance statistique directe significative sur ce périmètre.",
+          "• Pas de lien marqué : aucune paire de mesures ne varie nettement ensemble (|r| < 0,4).",
           "",
-          "• CONSTAT MÉTIER :",
-          "Les indicateurs étudiés évoluent selon des dynamiques territoriales ou structurelles distinctes sans effet de causalité immédiat.",
-          "",
-          "• RECOMMANDATION MANAGÉRIALE :",
-          "Piloter chaque indicateur de façon autonome sans anticiper d'impact automatique de l'un sur l'autre.",
+          "• Conséquence : chaque indicateur se suit séparément ; l'un ne permet pas d'anticiper l'autre.",
         ].join("\n");
       } else {
-        texteSynthese = "• LECTURE DES SYNERGIES :\nLes coefficients élevés (r ≥ 0.70) traduisent des effets d'entraînement réels : agir sur l'une des variables influence directement la seconde.\n\n";
         if (relationForte) {
-          texteSynthese += `• LEVIER MAJEUR :\nLa relation « ${nettoyerNomMetier(relationForte.colonneA)} ↔ ${nettoyerNomMetier(relationForte.colonneB)} » (r = ${relationForte.coefficient}) s'impose comme l'axe d'interaction le plus robuste.\n\n`;
+          texteSynthese += `• Lien le plus fort : « ${nettoyerNomMetier(relationForte.colonneA)} » et « ${nettoyerNomMetier(relationForte.colonneB)} » varient ensemble (r = ${relationForte.coefficient}).\n\n`;
         }
         if (relationInverse) {
-          texteSynthese += `• ARBITRAGE NÉCESSAIRE :\nLa relation « ${nettoyerNomMetier(relationInverse.colonneA)} ↔ ${nettoyerNomMetier(relationInverse.colonneB)} » (r = ${relationInverse.coefficient}) indique un antagonisme à surveiller.\n\n`;
+          texteSynthese += `• Lien inverse : quand « ${nettoyerNomMetier(relationInverse.colonneA)} » augmente, « ${nettoyerNomMetier(relationInverse.colonneB)} » tend à baisser (r = ${relationInverse.coefficient}).\n\n`;
         }
-        texteSynthese += "• RECOMMANDATION :\nCalibrer les plans d'action sur les leviers à forte corrélation positive.";
+        texteSynthese += "• Attention : un lien ne prouve pas que l'une des colonnes fait varier l'autre ; une troisième cause peut agir sur les deux.";
       }
 
       slideCorr.addText(texteSynthese, {
-        x: 8.55, y: 2.1, w: 3.65, h: 4.3, fontFace: "Calibri", fontSize: 10, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.25,
+        x: 8.55, y: 2.1, w: 3.65, h: hauteurCorr - 0.8, fontFace: "Calibri", fontSize: 10.5, color: COULEURS.textePrincipal, lineSpacingMultiple: 1.25, valign: "top", fit: "shrink",
       });
     }
   }
@@ -873,66 +886,7 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
   ajouterSlidesTests(pptx, donnees.analyse?.tests ?? []);
 
   // ==========================================
-  // SLIDE 5 : TABLEAU CROISÉ DYNAMIQUE (TDC)
-  // ==========================================
-  const tdcData = donnees.tdcManuel || genererTdcAutoAjuste(donnees.entetes, donnees.corps);
-
-  if (tdcData && tdcData.lignes.length > 0) {
-    const slideTdc = pptx.addSlide();
-    slideTdc.background = { color: COULEURS.fondClair };
-
-    ajouterEnteteSlide(
-      slideTdc,
-      tdcData.titre || "TABLEAU CROISÉ DYNAMIQUE",
-      tdcData.sousTitre || "Croisement décisionnel",
-      pptx
-    );
-
-    const rowsFormatted: pptxgen.TableRow[] = [
-      tdcData.entetes.map((h, cIdx) => ({
-        text: nettoyerNomMetier(h),
-        options: {
-          fill: { color: COULEURS.fondSombre },
-          color: COULEURS.texteBlanc,
-          bold: true,
-          align: cIdx === 0 ? ("left" as const) : ("center" as const),
-          fontSize: 10,
-        },
-      })),
-      ...tdcData.lignes.map((row, rIdx) => {
-        const estDerniereLigne = rIdx === tdcData.lignes.length - 1;
-
-        return row.map((val, cIdx) => {
-          const estPremiereColonne = cIdx === 0;
-          const estDerniereColonne = cIdx === row.length - 1;
-          const estTotal = estDerniereLigne || estDerniereColonne;
-
-          return {
-            text: typeof val === "number" ? val.toLocaleString("fr-FR") : String(val ?? "—"),
-            options: {
-              fill: { color: estTotal ? COULEURS.bleuLeger : rIdx % 2 === 0 ? "FFFFFF" : "F8FAFC" },
-              color: estTotal ? COULEURS.bleuCobalt : estPremiereColonne ? COULEURS.textePrincipal : "334155",
-              bold: estPremiereColonne || estTotal,
-              align: estPremiereColonne ? ("left" as const) : ("right" as const),
-              fontSize: 9.5,
-            },
-          };
-        });
-      }),
-    ];
-
-    slideTdc.addTable(rowsFormatted, {
-      x: tdcData.posX ?? 0.8,
-      y: 1.55,
-      w: tdcData.tableWidthTotal ?? 11.65,
-      colW: tdcData.colWidths,
-      border: { type: "solid", color: COULEURS.bordure, pt: 0.75 },
-      autoPage: false,
-    });
-  }
-
-  // ==========================================
-  // SLIDES 6+ : ANALYSES VISUELLES & FICHES STRATÉGIQUES
+  // ÉTAPE 4 (GRAPHIQUES) : UNE DIAPOSITIVE PAR GRAPHIQUE
   // ==========================================
   let listeGraphiques: ElementDiapo[] = [
     ...(donnees.elementsSelectionnes || []),
@@ -954,9 +908,10 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
 
       ajouterEnteteSlide(
         slideGraph,
-        `ANALYSE VISUELLE ${idx + 1} / ${listeGraphiques.length}`,
-        nettoyerNomMetier(graphique.titre || "Visualisation analytique"),
-        pptx
+        "graphiques",
+        nettoyerNomMetier(graphique.titre || "Graphique"),
+        pptx,
+        listeGraphiques.length > 1 ? `${idx + 1} sur ${listeGraphiques.length}` : undefined
       );
 
       // Tableau croisé ajouté depuis l'écran TDC : rendu en vrai tableau (il n'était pas dessiné jusqu'ici)
@@ -1102,7 +1057,7 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
             {
               type: pptx.ChartType.line,
               data: [chartData[1]],
-              options: { chartColors: ["D97706"], lineSize: 2.5, lineDataSymbolSize: 6, ...(deuxAxes ? { secondaryValAxis: true, secondaryCatAxis: true } : {}) },
+              options: { chartColors: [PALETTE_CHARTS[1]], lineSize: 2, lineDataSymbolSize: 6, ...(deuxAxes ? { secondaryValAxis: true, secondaryCatAxis: true } : {}) },
             },
           ],
           {
@@ -1144,18 +1099,39 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
           showLegend: multiSeries || estCirculaire,
           legendPos: "b",
           showTitle: false,
-          chartColors: PALETTE_CHARTS,
+          // Une seule série en barres ou en courbe : une seule couleur (sinon PowerPoint colore chaque barre différemment)
+          chartColors: estCirculaire || multiSeries ? PALETTE_CHARTS : [PALETTE_CHARTS[0]],
           // Étiquettes seulement si elles restent lisibles ; les décimales sont gardées pour les petites valeurs
           showValue: !estCirculaire && nbEtiquettes <= 15,
           showPercent: estCirculaire,
-          dataLabelFormatCode: estCirculaire ? "0.0%" : aDecimales && maxAbs < 1000 ? "#,##0.0#" : "#,##0",
-          valAxisLabelFormatCode: aDecimales && maxAbs < 10 ? "#,##0.0#" : "#,##0",
-          catAxisLabelFontSize: chartLabels.length > 15 ? 8 : 10,
+          dataLabelFormatCode: estCirculaire ? "0.0%" : maxAbs >= 1e6 ? '#,##0.0,," M"' : maxAbs >= 1e4 ? '#,##0.0," k"' : aDecimales && maxAbs < 1000 ? "#,##0.0#" : "#,##0",
+          // Axe des valeurs compact (« 40 M », « 250 k ») comme à l'écran
+          valAxisLabelFormatCode: maxAbs >= 1e6 ? '#,##0,," M"' : maxAbs >= 1e4 ? '#,##0," k"' : aDecimales && maxAbs < 10 ? "#,##0.0#" : "#,##0",
+          catAxisLabelFontSize: 10,
           valAxisLabelFontSize: 10,
           legendFontSize: 10,
           dataLabelFontSize: 9,
+          catAxisLabelColor: "5B6472",
+          valAxisLabelColor: "5B6472",
+          dataLabelColor: estCirculaire ? "FFFFFF" : "1E293B",
+          // Grille fine et discrète, pas de grille verticale ni de trait d'axe des valeurs
+          valGridLine: { color: "E7EAF0", size: 0.75 },
+          catGridLine: { style: "none" },
+          valAxisLineShow: false,
+          catAxisLineShow: !graphique.horizontal,
           ...(typePptx === pptx.ChartType.bar && !graphique.horizontal && libellesLongs ? { catAxisLabelRotate: 45 } : {}),
-          ...(estLigne && chartLabels.length > 12 ? { catAxisLabelRotate: 45, lineDataSymbolSize: 4 } : {}),
+          // Courbes et aires : dates à plat, une sur n, ligne de 2 pt, aire transparente
+          ...(estLigne
+            ? {
+                lineSize: 2,
+                lineDataSymbol: chartLabels.length > 24 ? "none" : "circle",
+                lineDataSymbolSize: 5,
+                catAxisLabelFrequency: chartLabels.length > 12 ? Math.ceil(chartLabels.length / 8) : 1,
+                ...(estAire ? { chartColorsOpacity: 30 } : {}),
+              }
+            : {}),
+          ...(typePptx === pptx.ChartType.bar ? { barGapWidthPct: graphique.horizontal ? 60 : 80 } : {}),
+          ...(typePptx === pptx.ChartType.doughnut ? { holeSize: 62 } : {}),
           ...(typePptx === pptx.ChartType.bar
             ? {
                 barDir: graphique.horizontal ? "bar" : "col",
@@ -1191,7 +1167,7 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
       slideGraph.addShape(pptx.ShapeType.rect, {
         x: cardX, y: cardY, w: cardW, h: 0.52, fill: { color: COULEURS.fondSombre }, line: { color: COULEURS.fondSombre },
       });
-      slideGraph.addText("SYNTHÈSE MANAGÉRIALE", {
+      slideGraph.addText("Lecture", {
         x: cardX + 0.2, y: cardY + 0.14, w: cardW - 0.4, h: 0.25, fontFace: "Calibri", fontSize: 10, bold: true, color: COULEURS.texteBlanc, charSpacing: 1.2,
       });
 
@@ -1256,7 +1232,7 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
         texteFinal = nettoyerTexteProfessionnel(graphique.interpretation);
       } else if (explicationEcran && explicationEcran.lignes.length) {
         // Même lecture que sous le graphique à l'écran
-        texteFinal = explicationEcran.lignes.map((l) => `• ${l.titre.toUpperCase()} :\n${l.texte}`).join("\n\n");
+        texteFinal = explicationEcran.lignes.map((l) => `• ${l.titre} : ${l.texte}`).join("\n\n");
       } else if (datasetPremier.length <= 1 || minVolume === maxVolume) {
         texteFinal = [
           `• PÉRIMÈTRE :\n${datasetPremier.length <= 1 ? `Une seule valeur est représentée (« ${nomLeader} », ${fr(maxVolume)}).` : `Toutes les valeurs sont identiques (${fr(maxVolume)}).`}`,
@@ -1296,26 +1272,58 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
   }
 
   // ==========================================
-  // SLIDE FINALE : SIGNATURE EXECUTIVE DATENZA
+  // ÉTAPE 5 (APPROFONDIR) : TABLEAU CROISÉ
   // ==========================================
-  const slideFin = pptx.addSlide();
-  slideFin.background = { color: COULEURS.fondSombre };
+  const tdcData = donnees.tdcManuel || genererTdcAutoAjuste(donnees.entetes, donnees.corps);
 
-  slideFin.addText("DATENZA", {
-    x: 1.0, y: 2.2, w: 11.33, h: 0.8, fontFace: "Calibri", fontSize: 42, bold: true, color: COULEURS.texteBlanc, align: "center" as const,
-  });
+  if (tdcData && tdcData.lignes.length > 0) {
+    const slideTdc = pptx.addSlide();
+    slideTdc.background = { color: COULEURS.fondClair };
 
-  slideFin.addText("Plateforme d'Aide à la Décision & Business Intelligence", {
-    x: 1.0, y: 3.1, w: 11.33, h: 0.4, fontFace: "Calibri", fontSize: 15, color: COULEURS.cyan, align: "center" as const,
-  });
+    ajouterEnteteSlide(slideTdc, "approfondir", tdcData.sousTitre || tdcData.titre || "Tableau croisé", pptx, "tableau croisé");
 
-  slideFin.addShape(pptx.ShapeType.line, {
-    x: 4.5, y: 3.9, w: 4.33, h: 0, line: { color: COULEURS.fondCartouche, width: 1 },
-  });
+    const rowsFormatted: pptxgen.TableRow[] = [
+      tdcData.entetes.map((h, cIdx) => ({
+        text: nettoyerNomMetier(h),
+        options: {
+          fill: { color: COULEURS.fondSombre },
+          color: COULEURS.texteBlanc,
+          bold: true,
+          align: cIdx === 0 ? ("left" as const) : ("center" as const),
+          fontSize: 10,
+        },
+      })),
+      ...tdcData.lignes.map((row, rIdx) => {
+        const estDerniereLigne = rIdx === tdcData.lignes.length - 1;
 
-  slideFin.addText("Rapport stratégique confidentiel généré à des fins d'arbitrage de direction.", {
-    x: 1.0, y: 4.2, w: 11.33, h: 0.4, fontFace: "Calibri", fontSize: 10.5, color: COULEURS.texteDiscret, align: "center" as const,
-  });
+        return row.map((val, cIdx) => {
+          const estPremiereColonne = cIdx === 0;
+          const estDerniereColonne = cIdx === row.length - 1;
+          const estTotal = estDerniereLigne || estDerniereColonne;
+
+          return {
+            text: typeof val === "number" ? val.toLocaleString("fr-FR") : String(val ?? "—"),
+            options: {
+              fill: { color: estTotal ? COULEURS.bleuLeger : rIdx % 2 === 0 ? "FFFFFF" : "F8FAFC" },
+              color: estTotal ? COULEURS.bleuCobalt : estPremiereColonne ? COULEURS.textePrincipal : "334155",
+              bold: estPremiereColonne || estTotal,
+              align: estPremiereColonne ? ("left" as const) : ("right" as const),
+              fontSize: 9.5,
+            },
+          };
+        });
+      }),
+    ];
+
+    slideTdc.addTable(rowsFormatted, {
+      x: tdcData.posX ?? 0.8,
+      y: 1.55,
+      w: tdcData.tableWidthTotal ?? 11.65,
+      colW: tdcData.colWidths,
+      border: { type: "solid", color: COULEURS.bordure, pt: 0.75 },
+      autoPage: false,
+    });
+  }
 
   const nomFichierNettoye = (donnees.nomProjet || "datenza_rapport").toLowerCase().replace(/[^a-z0-9]/gi, "_");
   await pptx.writeFile({ fileName: `${nomFichierNettoye}_executive.pptx` });

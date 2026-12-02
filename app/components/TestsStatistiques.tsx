@@ -1,5 +1,6 @@
 "use client";
 
+import BlocInterpretation from "./BlocInterpretation";
 import { useState } from "react";
 import { CheckCircle2, CircleSlash, Info, Link2 } from "lucide-react";
 import { formaterP, type ResumeGroupe } from "../../lib/analyse/inference";
@@ -31,7 +32,7 @@ function BoitesMoustaches({ groupes, mesure }: { groupes: ResumeGroupe[]; mesure
       {groupes.map((g) => (
         <div key={g.nom} className="grid grid-cols-[minmax(0,7rem)_1fr] sm:grid-cols-[minmax(0,9rem)_1fr] items-center gap-2">
           <span className="text-[10px] sm:text-[11px] text-slate-600 dark:text-slate-300 truncate" title={g.nom}>
-            {g.nom} <span className="text-slate-400">({g.n})</span>
+            {g.nom} <span className="text-slate-500 dark:text-slate-400">({g.n})</span>
           </span>
           <div
             className="relative h-5"
@@ -56,14 +57,14 @@ function BoitesMoustaches({ groupes, mesure }: { groupes: ResumeGroupe[]; mesure
           </div>
         </div>
       ))}
-      <div className="grid grid-cols-[minmax(0,7rem)_1fr] sm:grid-cols-[minmax(0,9rem)_1fr] gap-2 text-[9px] sm:text-[10px] text-slate-400 font-mono" aria-hidden>
+      <div className="grid grid-cols-[minmax(0,7rem)_1fr] sm:grid-cols-[minmax(0,9rem)_1fr] gap-2 text-[9px] sm:text-[10px] text-slate-500 dark:text-slate-400 font-mono" aria-hidden>
         <span />
         <span className="flex justify-between">
           <span>{nf(min)}</span>
           <span>{nf(max)}</span>
         </span>
       </div>
-      <figcaption className="text-[9px] sm:text-[10px] text-slate-400">
+      <figcaption className="text-[9px] sm:text-[10px] text-slate-500 dark:text-slate-400">
         Boîte : 50 % central des valeurs · trait : médiane · <span className="text-amber-500">●</span> moyenne · moustaches : hors valeurs atypiques
       </figcaption>
     </figure>
@@ -91,7 +92,7 @@ function Badge({ t }: { t: TestStatistique }) {
 function CarteTest({ t }: { t: TestStatistique }) {
   const titre = t.type === "comparaison" ? (
     <>
-      {t.mesure} <span className="text-slate-400 font-normal">selon</span> {t.dimension}
+      {t.mesure} <span className="text-slate-500 dark:text-slate-400 font-normal">selon</span> {t.dimension}
     </>
   ) : (
     <>
@@ -109,13 +110,13 @@ function CarteTest({ t }: { t: TestStatistique }) {
         <>
           <BoitesMoustaches groupes={t.groupes} mesure={t.mesure} />
           {t.nbGroupes > t.groupes.length && (
-            <p className="text-[10px] text-slate-400">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400">
               {t.groupes.length - 1} groupes les plus élevés et le plus bas affichés, sur {t.nbGroupes} testés.
             </p>
           )}
         </>
       )}
-      <p className="text-[10px] font-mono text-slate-400">
+      <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
         {nomMethode(t)} · {formaterP(t.pAjustee)} (corrigée) · {libelleEffet(t)} · {t.nbLignes.toLocaleString("fr-FR")} lignes
       </p>
     </div>
@@ -126,7 +127,7 @@ export default function TestsStatistiques({ tests }: { tests: TestStatistique[] 
   const [tousVisibles, setTousVisibles] = useState(false);
   if (!tests.length) {
     return (
-      <p className="text-[11px] sm:text-xs text-slate-500">
+      <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
         Aucun test applicable : il faut au moins une mesure numérique et une colonne de catégories (2 à 20 groupes d&apos;au moins 2 lignes),
         ou deux colonnes de catégories.
       </p>
@@ -139,7 +140,7 @@ export default function TestsStatistiques({ tests }: { tests: TestStatistique[] 
 
   return (
     <div className="space-y-4">
-      <p className="text-[11px] sm:text-xs text-slate-500 flex items-start gap-1.5">
+      <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
         <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-blue-500" />
         <span>
           Ces tests disent si un écart observé dépasse ce que le hasard produit. Les moyennes sont calculées par ligne du fichier.{" "}
@@ -147,9 +148,14 @@ export default function TestsStatistiques({ tests }: { tests: TestStatistique[] 
         </span>
       </p>
 
+      <BlocInterpretation
+        titreGuide="Comment lire ces tests ?"
+        guide="Chaque carte répond à une question simple : l'écart que l'on voit entre les groupes (ou le lien entre deux colonnes) est-il réel, ou pourrait-il venir du hasard ? Le badge donne la réponse. « Démontré » : l'écart est trop net pour être dû au hasard, vous pouvez vous appuyer dessus. « Réel mais faible » : l'écart existe mais compte peu en pratique. « Non démontré » : ces données ne permettent pas d'affirmer une différence (ce qui ne prouve pas non plus que les groupes sont identiques). « Redondant » : les deux colonnes disent presque la même chose (par exemple une ville et sa région), ce lien n'apprend rien de nouveau. La boîte à moustaches montre, pour chaque groupe, où se trouve la moitié centrale des valeurs (la boîte), la valeur du milieu (le trait) et la moyenne (le point orange) : des boîtes qui ne se chevauchent pas indiquent des groupes vraiment différents. Attention : un lien démontré ne prouve pas que l'un cause l'autre."
+      />
+
       {comparaisons.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Écarts entre groupes</h3>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Écarts entre groupes</h3>
           <div className="grid gap-3 lg:grid-cols-2">
             {limite(comparaisons).map((t) => (
               <CarteTest key={`c|${t.mesure}|${t.dimension}`} t={t} />
@@ -160,7 +166,7 @@ export default function TestsStatistiques({ tests }: { tests: TestStatistique[] 
 
       {liens.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Liens entre catégories</h3>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Liens entre catégories</h3>
           <div className="grid gap-3 lg:grid-cols-2">
             {limite(liens).map((t) => (
               <CarteTest key={t.type === "lien" ? `l|${t.colonneA}|${t.colonneB}` : ""} t={t} />

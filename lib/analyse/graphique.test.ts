@@ -107,6 +107,30 @@ describe("analyse/graphique", () => {
     const s = recommanderGraphiques(e, c, { temporelles: [], mesurables: [], categorielles: ["Departement"] }, op, () => false);
     expect(s.map((x) => [x.type, x.agregation])).toEqual([["Anneau", "Nombre"]]);
   });
+  it("propose une courbe par catégorie quand il existe un axe de temps", () => {
+    const op = () => "somme" as const;
+    const e = ["Date", "Canal", "Client", "Montant"];
+    const c = Array.from({ length: 60 }, (_, i) => [`2025-${String((i % 12) + 1).padStart(2, "0")}-10`, ["Boutique", "Grossiste", "En ligne"][i % 3], `K${i}`, 1000 + i]);
+    const r = recommanderGraphiques(e, c, { temporelles: ["Date"], mesurables: ["Montant"], categorielles: ["Canal", "Client"] }, op, () => false);
+    const evol = r.find((x) => x.legende);
+    expect(evol).toMatchObject({ type: "Courbe", x: "Date", legende: "Canal", mesures: ["Montant"] });
+    expect(r.length).toBeLessThanOrEqual(4);
+  });
+  it("ne compare côte à côte que des volumes du même ordre de grandeur", () => {
+    const op = () => "somme" as const;
+    const e = ["Canal", "Client", "Montant", "Quantite", "Marge"];
+    // Quantité ~ 15 par ligne, marge ~ 20 000 : rapport bien supérieur à 10
+    const c = Array.from({ length: 30 }, (_, i) => [`C${i % 3}`, `K${i}`, 100000 + i, 15 + (i % 4), 20000 + i]);
+    const r = recommanderGraphiques(e, c, { temporelles: [], mesurables: ["Montant", "Quantite", "Marge"], categorielles: ["Canal", "Client"] }, op, () => false);
+    expect(r.some((x) => x.mesures.length > 1)).toBe(false);
+  });
+  it("préfère un montant à une quantité comme mesure principale", async () => {
+    const { ordonnerMesures } = await import("./mesures");
+    expect(ordonnerMesures(["Quantité", "Prix unitaire", "Montant", "Marge"])).toEqual(["Montant", "Quantité", "Prix unitaire", "Marge"]);
+    expect(ordonnerMesures(["Hommes", "Population_totale", "CA 2025"])).toEqual(["Population_totale", "CA 2025", "Hommes"]);
+    expect(ordonnerMesures(["Capacité", "Cacao (t)"])).toEqual(["Capacité", "Cacao (t)"]);
+    expect(ordonnerMesures(["Population", "Points de vente", "CA 2025 (FCFA)"])[0]).toBe("CA 2025 (FCFA)");
+  });
   it("explique un classement sans compter les vides comme des zéros ni citer « Autres »", () => {
     const e = expliquerGraphique({
       titre: "Somme — Montant selon Region",

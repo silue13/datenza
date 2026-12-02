@@ -19,12 +19,14 @@ import {
 } from "lucide-react";
 import LogoDatenza from "./LogoDatenza";
 import BoutonInstallerApp from "./BoutonInstallerApp";
+import { TELECHARGEMENTS } from "../../lib/telechargements";
 
-const navigation = [
+// « court » : libellé de la barre du bas sur mobile, où la place manque
+const navigation: { name: string; court?: string; href: string; icon: typeof Home }[] = [
   { name: "Accueil", href: "/", icon: Home },
   { name: "Analyse", href: "/analyse", icon: BarChart2 },
   { name: "Assistant IA", href: "/assistant-ia", icon: Sparkles },
-  { name: "Fusion", href: "/fusion", icon: Layers },
+  { name: "Fusion et comparaison", court: "Fusion", href: "/fusion", icon: Layers },
   { name: "Projets", href: "/projets", icon: FolderOpen },
   { name: "Paramètres", href: "/parametres", icon: Settings },
 ];
@@ -37,7 +39,7 @@ export default function Sidebar() {
   const os: "windows" | "android" = systeme === "android" ? "android" : "windows";
 
   const estAndroid = os === "android";
-  const lienTelechargement = estAndroid ? "/datenza.apk?v=2" : "/datenza.msi?v=2";
+  const lienTelechargement = estAndroid ? TELECHARGEMENTS.android.href : TELECHARGEMENTS.windows.href;
   const nomFichierTelecharge = estAndroid ? "DATENZA.apk" : "DATENZA-Setup.msi";
   const libelleBouton = estAndroid ? "Télécharger pour Android (.apk)" : "Télécharger pour Windows (.msi)";
   const texteInfoBouton = estAndroid ? "Télécharger le package Android" : "Télécharger l'installateur Windows";
@@ -181,7 +183,8 @@ export default function Sidebar() {
               }`}
             >
               <Icon className={`w-5 h-5 ${isActive ? "text-blue-400" : "text-slate-400"}`} />
-              <span className="text-[10px] tracking-tight truncate max-w-full">{item.name}</span>
+              <span className="text-[10px] tracking-tight truncate max-w-full" aria-hidden={item.court ? true : undefined}>{item.court ?? item.name}</span>
+              {item.court && <span className="sr-only">{item.name}</span>}
             </Link>
           );
         })}

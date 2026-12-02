@@ -420,13 +420,14 @@ html {
     gap: 8px !important;
   }
 
-  /* 5. Protection contre les coupures sauvages en milieu d'élément */
+  /* 5. Protection contre les coupures sauvages en milieu d'élément.
+     Seulement les petits blocs : un grand bloc insécable (générateur de graphiques, prévisions) laissait
+     des pages à moitié vides et finissait coupé quand même. */
   .carte,
   .carteStyle,
   .print-eviter-coupure,
-  details,
-  .rounded-2xl,
-  .rounded-xl {
+  .rounded-xl,
+  tr {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }

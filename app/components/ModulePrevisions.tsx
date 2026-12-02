@@ -1,8 +1,10 @@
 "use client";
 
+import { COULEUR_PRINCIPALE, avecOpacite } from "../../lib/analyse/themeGraphique";
 import React, { useMemo, useState } from "react";
 import { Line } from "react-chartjs-2";
 import "./chartSetup";
+import { decrireGraphique } from "../../lib/analyse/descriptionGraphique";
 import {
   TrendingUp,
   Info,
@@ -34,7 +36,9 @@ import {
   estColonneTemporelle,
 } from "@/lib/analyse/utils";
 import { useData, type GraphiqueEpingle } from "../context/DataContext";
-import type { Chart, ChartDataset, LegendItem, TooltipItem } from "chart.js";
+import BoutonImage from "./BoutonImage";
+import { ordonnerMesures } from "../../lib/analyse/mesures";
+import type { Chart, ChartDataset, LegendItem, Plugin, TooltipItem } from "chart.js";
 
 /** Jeu de données d'une courbe de prévision ; indexDerniereDonnee situe la dernière valeur observée. */
 type JeuPrevision = ChartDataset<"line", (number | null)[]> & { label: string; indexDerniereDonnee?: number };
@@ -79,9 +83,9 @@ function hashChaineEnNombre(str: string): number {
  * Trait vertical entre la dernière donnée observée et la première projection, avec les mentions « observé » et « prévu ».
  * La position est lue sur le premier jeu de données (indexDerniereDonnee) pour suivre les changements de série.
  */
-const MARQUEUR_PREVISION = {
+const MARQUEUR_PREVISION: Plugin<"line"> = {
   id: "marqueurPrevision",
-  afterDatasetsDraw(chart: Chart) {
+  afterDatasetsDraw(chart: Chart<"line">) {
     const index = (chart.data?.datasets as JeuPrevision[] | undefined)?.find((d) => typeof d.indexDerniereDonnee === "number")?.indexDerniereDonnee;
     if (typeof index !== "number" || index < 0 || !chart.scales?.x || !chart.chartArea) return;
     const x = chart.scales.x.getPixelForValue(index);
@@ -113,6 +117,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
     epinglerGraphique,
     filtresActifs,
     reinitialiserFiltres,
+    nomFichier,
   } = useData();
 
   const actionEpingler = onEpingler || epinglerGraphique;
@@ -180,7 +185,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
 
   const defautTemps = colonnesDisponibles.temporelles[0] || "";
   const defautMesure =
-    colonnesDisponibles.mesurables.find((c) => c !== defautTemps) ||
+    ordonnerMesures(colonnesDisponibles.mesurables).find((c) => c !== defautTemps) ||
     colonnesDisponibles.mesurables[0] ||
     "";
 
@@ -472,10 +477,10 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
         {
           label: "Données observées",
           data: [...res.historique.map((p) => p.valeur), ...vide(res.projections.length)],
-          borderColor: "#2563eb",
-          backgroundColor: "rgba(37, 99, 235, 0.10)",
-          pointBackgroundColor: "#2563eb",
-          borderWidth: 2.5,
+          borderColor: COULEUR_PRINCIPALE,
+          backgroundColor: avecOpacite(COULEUR_PRINCIPALE, 0.1),
+          pointBackgroundColor: COULEUR_PRINCIPALE,
+          borderWidth: 2,
           // Courbe « monotone » : elle passe par les points sans dessiner de creux ni de bosses qui n'existent pas
           cubicInterpolationMode: "monotone" as const,
           fill: "origin",
@@ -549,8 +554,8 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
       .map((d) => ({
         label: d.label,
         data: d.data.map((v) => (v === null || v === undefined ? 0 : Number(v) || 0)),
-        borderColor: typeof d.borderColor === "string" ? d.borderColor : "#2563EB",
-        backgroundColor: typeof d.borderColor === "string" ? d.borderColor : "#2563EB",
+        borderColor: typeof d.borderColor === "string" ? d.borderColor : COULEUR_PRINCIPALE,
+        backgroundColor: typeof d.borderColor === "string" ? d.borderColor : COULEUR_PRINCIPALE,
       }));
 
     const titrePptx = estBenchmarkActif
@@ -668,7 +673,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
   ) {
     return (
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 sm:px-5 sm:py-4 shadow-sm flex items-start gap-3 text-xs">
-        <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-400" />
+        <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-500 dark:text-slate-400" />
         <div>
           <p className="font-bold text-slate-800 dark:text-slate-200">Prévisions : non disponibles pour ce fichier</p>
           <p className="text-slate-500 dark:text-slate-400 mt-0.5">
@@ -751,7 +756,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
 
       {alerteMetier && (
         <div className="flex items-start gap-2.5 p-3 rounded-xl bg-purple-50/80 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-xs text-purple-900 dark:text-purple-200">
-          <Lightbulb className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+          <Lightbulb className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" />
           <p className="leading-relaxed">{alerteMetier}</p>
         </div>
       )}
@@ -760,7 +765,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 bg-slate-50 dark:bg-slate-800/40 p-3 sm:p-4 rounded-xl text-xs">
         <div>
           <label className="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Axe temporel / Séquence</label>
-          <select
+          <select aria-label="Axe temporel / Séquence"
             value={colonneTemps}
             onChange={(e) => setColonneTemps(e.target.value)}
             className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium focus:ring-2 focus:ring-purple-500"
@@ -773,7 +778,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
 
         <div>
           <label className="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Indicateur à projeter</label>
-          <select
+          <select aria-label="Indicateur à projeter"
             value={colonneMesure}
             onChange={(e) => setColonneMesure(e.target.value)}
             className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium focus:ring-2 focus:ring-purple-500"
@@ -788,7 +793,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
 
         <div>
           <label className="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Calcul par période</label>
-          <select
+          <select aria-label="Calcul par période"
             value={modeAgregation}
             onChange={(e) => setModeAgregation(e.target.value as TypeAgregationTemporelle)}
             className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium focus:ring-2 focus:ring-purple-500"
@@ -800,7 +805,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
 
         <div>
           <label className="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Horizon futur</label>
-          <select
+          <select aria-label="Horizon futur"
             value={horizon}
             onChange={(e) => setHorizon(Number(e.target.value))}
             className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium focus:ring-2 focus:ring-purple-500"
@@ -817,7 +822,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs bg-indigo-50/50 dark:bg-indigo-950/30 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/40">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-indigo-950 dark:text-indigo-200">Fichier de Référence (Étalon) :</span>
-            <select
+            <select aria-label="Fichier de Référence (Étalon)"
               value={refSource}
               onChange={(e) => setSourceRefChoisie(e.target.value)}
               className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 rounded-lg px-2.5 py-1 font-bold text-indigo-700 dark:text-indigo-300"
@@ -827,7 +832,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
               ))}
             </select>
           </div>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
             Le tableau comparatif et les 4 onglets d&apos;explication se synchronisent sur cette série.
           </span>
         </div>
@@ -864,8 +869,26 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
       {/* Rendu graphique épuré */}
       {estPrevisionPossible && (
         <>
-          <div className="h-60 sm:h-80 w-full p-2 bg-gradient-to-b from-slate-50/50 to-white dark:from-slate-800/30 dark:to-slate-900 rounded-xl">
-            <Line data={chartData} options={options} plugins={[MARQUEUR_PREVISION]} />
+          <div data-carte-graphique className="space-y-2">
+            <div className="flex justify-end">
+              <BoutonImage
+                titre={`${estBenchmarkActif ? "Benchmark prévisionnel" : "Prévision"} : ${colonneMesure} par ${colonneTemps} (+${horizon} périodes)`}
+                source={nomFichier}
+              />
+            </div>
+            <div className="h-60 sm:h-80 w-full p-2 bg-gradient-to-b from-slate-50/50 to-white dark:from-slate-800/30 dark:to-slate-900 rounded-xl">
+              <Line
+                aria-label={decrireGraphique(
+                  "Prévision : données observées et projection",
+                  "Courbe",
+                  chartData.labels,
+                  chartData.datasets.map((d) => ({ nom: String(d.label ?? ""), valeurs: (d.data as (number | null)[]) ?? [] })),
+                )}
+                data={chartData}
+                options={options}
+                plugins={[MARQUEUR_PREVISION]}
+              />
+            </div>
           </div>
 
           {/* Section benchmark comparatif */}
@@ -880,35 +903,35 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center gap-1">
                     <Trophy className="w-3.5 h-3.5 text-amber-500" /> Leader Projeté (1re place)
                   </span>
                   <p className="text-base font-black text-indigo-600 dark:text-indigo-400 truncate">
                     {calculsComparatifs.leader.nomSrc}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Atterrissage prévu à <strong>{calculsComparatifs.leader.cibleFinale.toLocaleString("fr-FR")}</strong>.
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center gap-1">
                     <ArrowUpRight className="w-3.5 h-3.5 text-emerald-500" /> Plus Forte Accélération
                   </span>
-                  <p className="text-base font-black text-emerald-600 dark:text-emerald-400 truncate">
+                  <p className="text-base font-black text-emerald-700 dark:text-emerald-400 truncate">
                     {calculsComparatifs.plusDynamique.nomSrc}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Dynamique de <strong>{calculsComparatifs.plusDynamique.variationPct >= 0 ? "+" : ""}{calculsComparatifs.plusDynamique.variationPct} %</strong>.
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Amplitude du Benchmark</span>
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Amplitude du Benchmark</span>
                   <p className="text-base font-black text-slate-800 dark:text-slate-100">
                     {calculsComparatifs.amplitudeTotale.toLocaleString("fr-FR")}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Écart entre {calculsComparatifs.leader.nomSrc} et {calculsComparatifs.dernier.nomSrc}.
                   </p>
                 </div>
@@ -939,7 +962,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                               className="w-2.5 h-2.5 rounded-full"
                               style={{ backgroundColor: PALETTE_COMPARAISON[idx % PALETTE_COMPARAISON.length].reel }}
                             ></span>
-                            {s.nomSrc} {estRef && <span className="text-[10px] text-purple-600 font-bold">(Réf)</span>}
+                            {s.nomSrc} {estRef && <span className="text-[10px] text-purple-600 dark:text-purple-400 font-bold">(Réf)</span>}
                           </td>
                           <td className="p-3 text-right font-mono text-slate-600 dark:text-slate-400">
                             {s.dernierReel.toLocaleString("fr-FR")}
@@ -949,9 +972,9 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                           </td>
                           <td className="p-3 text-right font-mono font-bold">
                             {estRef ? (
-                              <span className="text-slate-400 font-normal">—</span>
+                              <span className="text-slate-500 dark:text-slate-400 font-normal">—</span>
                             ) : (
-                              <span className={deltaVsRef >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                              <span className={deltaVsRef >= 0 ? "text-emerald-700" : "text-rose-600"}>
                                 {deltaVsRef >= 0 ? "+" : ""}{deltaVsRef.toLocaleString("fr-FR")} ({pctVsRef >= 0 ? "+" : ""}{pctVsRef} %)
                               </span>
                             )}
@@ -985,7 +1008,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                   className={`pb-2.5 px-3 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
                     ongletExplication === "scenarios"
                       ? "border-purple-600 text-purple-700 dark:text-purple-300"
-                      : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
                   <Target className="w-3.5 h-3.5" />
@@ -997,7 +1020,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                   className={`pb-2.5 px-3 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
                     ongletExplication === "calendrier"
                       ? "border-purple-600 text-purple-700 dark:text-purple-300"
-                      : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
                   <Calendar className="w-3.5 h-3.5" />
@@ -1009,7 +1032,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                   className={`pb-2.5 px-3 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
                     ongletExplication === "historique"
                       ? "border-purple-600 text-purple-700 dark:text-purple-300"
-                      : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
                   <TrendingUp className="w-3.5 h-3.5" />
@@ -1021,7 +1044,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                   className={`pb-2.5 px-3 font-bold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
                     ongletExplication === "guide"
                       ? "border-purple-600 text-purple-700 dark:text-purple-300"
-                      : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
                   <Lightbulb className="w-3.5 h-3.5" />
@@ -1044,7 +1067,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                       <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                            <ShieldAlert className="w-4 h-4 text-amber-600" />
+                            <ShieldAlert className="w-4 h-4 text-amber-700" />
                             Scénario Prudent (Bas)
                           </span>
                           <span className="text-[10px] bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">
@@ -1062,7 +1085,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                       <div className="p-4 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 shadow-sm space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-purple-900 dark:text-purple-200 flex items-center gap-1.5">
-                            <Target className="w-4 h-4 text-purple-600" />
+                            <Target className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                             Scénario Médian (Cible)
                           </span>
                           <span className="text-[10px] bg-purple-200/80 text-purple-800 dark:bg-purple-900 dark:text-purple-200 px-2 py-0.5 rounded-full font-bold">
@@ -1080,7 +1103,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                       <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                            <Flame className="w-4 h-4 text-emerald-600" />
+                            <Flame className="w-4 h-4 text-emerald-700" />
                             Scénario Favorable (Haut)
                           </span>
                           <span className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">
@@ -1125,7 +1148,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                               <tr key={p.periode} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                                 <td className="p-3 font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
                                   <span className="w-2 h-2 rounded-full bg-cyan-600"></span>
-                                  {libellePeriode(p.periode)} {idx === 0 && <span className="text-[10px] text-slate-400 font-normal">(prochaine période)</span>}
+                                  {libellePeriode(p.periode)} {idx === 0 && <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal">(prochaine période)</span>}
                                 </td>
                                 <td className="p-3 text-right text-slate-600 dark:text-slate-400 font-mono">
                                   {p.borneBasse.toLocaleString("fr-FR")}
@@ -1137,7 +1160,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                                   {p.borneHaute.toLocaleString("fr-FR")}
                                 </td>
                                 <td className="p-3 text-center">
-                                  <span className="text-[10px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-slate-500">
+                                  <span className="text-[10px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-slate-500 dark:text-slate-400">
                                     ± {Math.round(amplitude / 2).toLocaleString("fr-FR")}
                                   </span>
                                 </td>
@@ -1154,7 +1177,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <div className="p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <span className="text-slate-400 block text-[11px]">Creux historique le plus bas</span>
+                        <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Creux historique le plus bas</span>
                         <strong className="text-rose-600 text-sm">{libellePeriode(analyseAvancee.pointMin.periode)}</strong>
                         <p className="font-mono font-bold text-slate-800 dark:text-slate-200 mt-0.5">
                           {analyseAvancee.pointMin.valeur.toLocaleString("fr-FR")}
@@ -1162,17 +1185,17 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                       </div>
 
                       <div className="p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <span className="text-slate-400 block text-[11px]">Pic historique le plus haut</span>
-                        <strong className="text-emerald-600 text-sm">{libellePeriode(analyseAvancee.pointMax.periode)}</strong>
+                        <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Pic historique le plus haut</span>
+                        <strong className="text-emerald-700 text-sm">{libellePeriode(analyseAvancee.pointMax.periode)}</strong>
                         <p className="font-mono font-bold text-slate-800 dark:text-slate-200 mt-0.5">
                           {analyseAvancee.pointMax.valeur.toLocaleString("fr-FR")}
                         </p>
                       </div>
 
                       <div className="p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <span className="text-slate-400 block text-[11px]">Dispersion des valeurs passées</span>
-                        <strong className="text-purple-600 text-sm">écart-type = {analyseAvancee.volatilitePct} % de la moyenne</strong>
-                        <p className="text-slate-500 text-[11px] mt-0.5">
+                        <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Dispersion des valeurs passées</span>
+                        <strong className="text-purple-600 dark:text-purple-400 text-sm">écart-type = {analyseAvancee.volatilitePct} % de la moyenne</strong>
+                        <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
                           {analyseAvancee.ecartExtremes !== null
                             ? `Écart max/min de ${analyseAvancee.ecartExtremes}×`
                             : "Amplitude calculée sur valeurs nulles ou négatives"}
@@ -1202,7 +1225,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                     {alerteMetier && (
                       <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200 space-y-1">
                         <div className="flex items-center gap-2 font-bold">
-                          <ShieldAlert className="w-4 h-4 text-amber-600" />
+                          <ShieldAlert className="w-4 h-4 text-amber-700" />
                           <span>Attention à l&apos;interprétation de cette grandeur</span>
                         </div>
                         <p className="leading-relaxed">{alerteMetier}</p>
@@ -1213,7 +1236,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                       <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                            <Target className="w-4 h-4 text-purple-600" />
+                            <Target className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                             Seuil de vigilance pour {libellePeriode(calculsDecisionnels.prochainMois.periode)}
                           </span>
                           <span className="text-[10px] font-bold bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 px-2 py-0.5 rounded-full">
@@ -1232,7 +1255,7 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                       <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                            <TrendingUp className="w-4 h-4 text-emerald-600" />
+                            <TrendingUp className="w-4 h-4 text-emerald-700" />
                             Tendance de fond
                           </span>
                           <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 px-2 py-0.5 rounded-full">
@@ -1251,14 +1274,14 @@ export default function ModulePrevisions({ entetes, corps, onEpingler }: ModuleP
                       <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                            <ShieldAlert className="w-4 h-4 text-amber-600" />
+                            <ShieldAlert className="w-4 h-4 text-amber-700" />
                             Valeur prudente pour planifier
                           </span>
                           <span className="text-[10px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 px-2 py-0.5 rounded-full">
                             Hypothèse basse
                           </span>
                         </div>
-                        <p className="text-xl font-black text-amber-600 dark:text-amber-400 font-mono">
+                        <p className="text-xl font-black text-amber-700 dark:text-amber-400 font-mono">
                           {calculsDecisionnels.plafondEngagement.toLocaleString("fr-FR")}
                         </p>
                         <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">

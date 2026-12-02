@@ -4,7 +4,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { BookmarkPlus, ChevronDown, Download, FileUp, ListOrdered, Play, Trash2, Upload, X } from "lucide-react";
 import { useData } from "../context/DataContext";
 import { decrireCalcul, decrireFiltre, lireRecette, type RapportRecette, type Recette } from "../../lib/analyse/recette";
-import { lireFichier, EXTENSIONS_ACCEPTEES } from "../../lib/import/lecture";
+import { lireFichier, EXTENSIONS_ACCEPTEES } from "../../lib/import/importer";
 import { enregistrerRecette, listerRecettes, nomFichierRecette, supprimerRecette } from "../../lib/recettesLocales";
 
 type Message = { genre: "succes" | "erreur" | "info"; texte: string; details?: string[] };
@@ -129,35 +129,35 @@ export default function PanneauRecette() {
     <details className="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl mb-6 shadow-sm">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-          <ListOrdered className="w-4 h-4 text-blue-600" />
+          <ListOrdered className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           Étapes de préparation
-          <span className="text-[11px] font-medium text-slate-400">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
             {nbEtapes ? `${nbEtapes} étape(s)` : "aucune étape"}
             {recettes.length ? ` · ${recettes.length} recette(s) enregistrée(s)` : ""}
           </span>
         </span>
-        <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden />
+        <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400 transition-transform group-open:rotate-180" aria-hidden />
       </summary>
 
       <div className="border-t border-slate-100 dark:border-slate-800 px-4 py-4 space-y-4">
-        <p className="text-[11px] sm:text-xs text-slate-500">
+        <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
           Les filtres et colonnes calculées forment une recette : enregistrez-la, puis rejouez-la à l&apos;identique sur le fichier du mois
           suivant. Les colonnes dont l&apos;écriture change un peu (majuscules, accents, espaces) sont reconnues.
         </p>
 
         {/* Étapes actuelles */}
         {nbEtapes === 0 ? (
-          <p className="text-xs text-slate-400 italic">Aucune étape pour l&apos;instant : ajoutez un filtre ou une colonne calculée avec la barre ci-dessus.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 italic">Aucune étape pour l&apos;instant : ajoutez un filtre ou une colonne calculée avec la barre ci-dessus.</p>
         ) : (
           <ol className="space-y-1.5">
             {definitionsCalculs.map((c, i) => (
               <li key={`c${i}`} className="flex items-center justify-between gap-2 text-xs bg-slate-50 dark:bg-slate-800/50 rounded-lg px-3 py-2">
                 <span className="min-w-0 break-words text-slate-700 dark:text-slate-200">
-                  <span className="font-mono text-slate-400 mr-2">{i + 1}.</span>
+                  <span className="font-mono text-slate-500 dark:text-slate-400 mr-2">{i + 1}.</span>
                   {decrireCalcul(c)}
                 </span>
                 {!lectureSeule && (
-                  <button type="button" onClick={() => retirerCalcul(i)} className="shrink-0 text-slate-400 hover:text-rose-600 cursor-pointer" aria-label={`Retirer ${decrireCalcul(c)}`}>
+                  <button type="button" onClick={() => retirerCalcul(i)} className="shrink-0 text-slate-500 dark:text-slate-400 hover:text-rose-600 cursor-pointer" aria-label={`Retirer ${decrireCalcul(c)}`}>
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -166,11 +166,11 @@ export default function PanneauRecette() {
             {filtresActifs.map((f, i) => (
               <li key={`f${i}`} className="flex items-center justify-between gap-2 text-xs bg-slate-50 dark:bg-slate-800/50 rounded-lg px-3 py-2">
                 <span className="min-w-0 break-words text-slate-700 dark:text-slate-200">
-                  <span className="font-mono text-slate-400 mr-2">{definitionsCalculs.length + i + 1}.</span>
+                  <span className="font-mono text-slate-500 dark:text-slate-400 mr-2">{definitionsCalculs.length + i + 1}.</span>
                   {decrireFiltre(f)}
                 </span>
                 {!lectureSeule && (
-                  <button type="button" onClick={() => supprimerFiltre(i)} className="shrink-0 text-slate-400 hover:text-rose-600 cursor-pointer" aria-label={`Retirer ${decrireFiltre(f)}`}>
+                  <button type="button" onClick={() => supprimerFiltre(i)} className="shrink-0 text-slate-500 dark:text-slate-400 hover:text-rose-600 cursor-pointer" aria-label={`Retirer ${decrireFiltre(f)}`}>
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -179,7 +179,7 @@ export default function PanneauRecette() {
           </ol>
         )}
         {selectionRestreinte && (
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Colonnes analysées : {nbChoisies} sur {toutesColonnes.length} (ce choix fait aussi partie de la recette).
           </p>
         )}
@@ -254,13 +254,13 @@ export default function PanneauRecette() {
         {/* Recettes enregistrées */}
         {!lectureSeule && recettes.length > 0 && (
           <div className="space-y-2">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Recettes enregistrées sur cet appareil</h3>
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Recettes enregistrées sur cet appareil</h3>
             <ul className="space-y-2">
               {recettes.map((r) => (
                 <li key={r.nom} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2">
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-slate-800 dark:text-slate-100 break-words">{r.nom}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {r.calculs.length + r.filtres.length} étape(s) · créée le {new Date(r.creeLe).toLocaleDateString("fr-FR")}
                     </p>
                   </div>

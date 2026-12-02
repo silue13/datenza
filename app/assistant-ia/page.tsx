@@ -5,14 +5,19 @@ import Link from "next/link";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  Send,
-  Sparkles,
-  Trash2,
-  FileSpreadsheet,
+  AlertCircle,
   ArrowRight,
-  Cpu,
+  Check,
+  Copy,
+  FileSpreadsheet,
+  Loader2,
+  RotateCcw,
   Scale,
+  Send,
+  Settings2,
   ShieldCheck,
+  Sparkles,
+  UploadCloud,
 } from "lucide-react";
 import { useData } from "../context/DataContext";
 import { analyserColonnes } from "../../lib/analyse/analyse";
@@ -23,7 +28,8 @@ import { calculerTdcAvecLimite, type Agregation } from "../../lib/analyse/tdc";
 import { parseNombre, arrondir, type Cellule } from "../../lib/analyse/utils";
 import TableTdc from "../components/TableTdc";
 import { enregistrerFournisseur, lireFournisseur } from "../../lib/prefs";
-import { appelerIA } from "../../lib/ia/appelIA";
+import { appelerIAEnFlux, ErreurReponseIA } from "../../lib/ia/appelIA";
+import { texteAffichableEnCours } from "../../lib/ia/flux";
 import { useAuth } from "../context/AuthContext";
 
 interface Message {
@@ -106,23 +112,23 @@ function calculerTdcIA(json: string, entetes: string[], corps: Cellule[][]): Tdc
 
 function TdcIA({ json, entetes, corps }: { json: string; entetes: string[]; corps: Cellule[][] }) {
   const r = calculerTdcIA(json, entetes, corps);
-  if ("erreur" in r) return <p className="text-rose-600 text-xs">TDC non généré : {r.erreur}.</p>;
+  if ("erreur" in r) return <p className="text-rose-700 dark:text-rose-400 text-xs">Tableau croisé non généré : {r.erreur}.</p>;
   return (
     <div className="my-3 space-y-2">
-      <p className="font-bold text-purple-700 dark:text-purple-300">{r.titre}</p>
+      <p className="font-semibold text-slate-900 dark:text-white">{r.titre}</p>
       <TableTdc
         donnees={r.donnees}
         agregation={r.agg}
         titreLignes={r.lignes.join(" / ")}
         plusieursValeurs={r.nbValeurs > 1}
       />
-      <p className="text-[10px] text-slate-400">Calculé par le moteur DATENZA à partir des données du fichier.</p>
+      <p className="text-[11px] text-slate-600 dark:text-slate-400">Calculé par DATENZA sur toutes les lignes du fichier.</p>
     </div>
   );
 }
 
 const H = ({ children }: { children?: ReactNode }) => (
-  <h4 className="text-xs font-bold mt-3 mb-1 text-purple-700 dark:text-purple-300">{children}</h4>
+  <h4 className="text-sm font-semibold mt-3 mb-1 text-slate-900 dark:text-white">{children}</h4>
 );
 const BORD = "border border-slate-300 dark:border-slate-600 px-2 py-1";
 const MD: Components = {
@@ -137,7 +143,7 @@ const MD: Components = {
   hr: () => <hr className="my-3 border-slate-300 dark:border-slate-600" />,
   table: ({ children }) => (
     <div className="overflow-x-auto my-2">
-      <table className="text-[11px] border-collapse">{children}</table>
+      <table className="text-xs border-collapse">{children}</table>
     </div>
   ),
   th: ({ children }) => <th className={`${BORD} text-left font-semibold bg-slate-200 dark:bg-slate-700`}>{children}</th>,
@@ -169,15 +175,15 @@ function CalculsIA({ calculs }: { calculs: ResultatRequete[] }) {
     v === null ? "—" : typeof v === "number" ? v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) : v;
   return (
     <details className="mt-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60">
-      <summary className="cursor-pointer select-none px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-        {calculs.length} calcul{calculs.length > 1 ? "s" : ""} exécuté{calculs.length > 1 ? "s" : ""} sur toutes les lignes — voir le détail
+      <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+        Détail des calculs : {calculs.length} calcul{calculs.length > 1 ? "s" : ""} sur toutes les lignes
       </summary>
       <div className="px-3 pb-3 space-y-3">
         {calculs.map((r, i) => (
           <div key={i}>
             <p className="text-[11px] font-bold text-slate-800 dark:text-slate-200">{r.titre}</p>
             {r.erreur ? (
-              <p className="text-[11px] text-rose-600 dark:text-rose-400">{r.erreur}</p>
+              <p className="text-[11px] text-rose-700 dark:text-rose-400">{r.erreur}</p>
             ) : (
               <>
                 <div className="overflow-x-auto mt-1">
@@ -200,7 +206,7 @@ function CalculsIA({ calculs }: { calculs: ResultatRequete[] }) {
                     </tbody>
                   </table>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
                   {r.nbLignesRetenues.toLocaleString("fr-FR")} ligne(s) du fichier prises en compte
                   {r.nbLignesSansGroupe ? ` · dont ${r.nbLignesSansGroupe.toLocaleString("fr-FR")} sans valeur de regroupement, absentes du tableau` : ""}
                   {r.tronque ? ` · ${r.lignes.length} premiers résultats sur ${r.nbGroupes}` : ""}
@@ -223,9 +229,13 @@ export default function AssistantIAPage() {
   const [input, setInput] = useState("");
   const [chargement, setChargement] = useState(false);
   const [etape, setEtape] = useState<"reflexion" | "calcul" | "redaction">("reflexion");
+  // Réponse en train d'arriver (au fil de l'eau), affichée avant d'être ajoutée à la discussion
+  const [enCours, setEnCours] = useState<{ texte: string; via?: string } | null>(null);
   const [fournisseur, setFournisseur] = useState("auto");
   const [dispo, setDispo] = useState<{ id: string; nom: string }[]>([]);
   const finDiscussionRef = useRef<HTMLDivElement>(null);
+  const saisieRef = useRef<HTMLTextAreaElement>(null);
+  const [copie, setCopie] = useState<number | null>(null);
 
   // 1. Détection du mode benchmark (N fichiers)
   const estModeComparaison = entetes.includes("Fichier Source");
@@ -270,6 +280,10 @@ export default function AssistantIAPage() {
   useEffect(() => {
     finDiscussionRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, chargement]);
+  // Pendant l'écriture : défilement immédiat (une animation par morceau de texte saccaderait l'affichage)
+  useEffect(() => {
+    if (enCours?.texte) finDiscussionRef.current?.scrollIntoView({ block: "end" });
+  }, [enCours]);
 
   // 2. Contexte structuré envoyé à l'IA (Multi-Sources vs Standard)
   const contexte = useMemo(() => {
@@ -434,16 +448,18 @@ Le fichier de référence étalon est : « ${refSource} ».
       return list.slice(0, 3);
     }
 
-    list.push("Fais-moi un résumé exécutif des chiffres clés de ce fichier.");
-    const colCat = entetes.find((e) => !/id|code|date|uuid|ref|num/i.test(e));
+    list.push("Fais-moi un résumé des chiffres clés de ce fichier.");
+    // De préférence une vraie colonne de catégories (région, produit…) d'après l'analyse du fichier
+    const colCat =
+      entetes.find((e) => resultat?.statistiques?.[e]?.type === "categorielle") ?? entetes.find((e) => !/id|code|date|uuid|ref|num|mois|annee|année/i.test(e));
     if (colCat) {
-      list.push(`Quels sont les segments dominants selon la colonne « ${colCat} » ?`);
-      list.push(`Génère un tableau croisé dynamique selon ${colCat}.`);
+      list.push(`Quels sont les segments dominants selon la colonne «\u00a0${colCat}\u00a0» ?`);
+      list.push(`Génère un tableau croisé dynamique selon «\u00a0${colCat}\u00a0».`);
     }
     list.push("Y a-t-il des anomalies, concentrations à risque ou valeurs atypiques ?");
 
     return list.slice(0, 3);
-  }, [entetes, corps, estBenchmarkActif, refSource, sourcesFichiers]);
+  }, [entetes, corps, resultat, estBenchmarkActif, refSource, sourcesFichiers]);
 
   async function envoyerQuestion(texteDirect?: string) {
     const question = (texteDirect ?? input).trim();
@@ -463,11 +479,15 @@ Le fichier de référence étalon est : « ${refSource} ».
       .slice(-12)
       .map((m) => ({ role: m.role, content: m.text }));
     setMessages((p) => [...p, { role: "user", text: question }]);
-    if (!texteDirect) setInput("");
+    if (!texteDirect) {
+      setInput("");
+      if (saisieRef.current) saisieRef.current.style.height = "auto";
+    }
     setChargement(true);
 
-    const appeler = async (resultatsCalculs?: string) => {
-      const rep = await appelerIA({
+    const appeler = (resultatsCalculs?: string) =>
+      appelerIAEnFlux(
+        {
           question,
           contexte,
           historique,
@@ -476,11 +496,9 @@ Le fichier de référence étalon est : « ${refSource} ».
           langueApp: "fr",
           calculs: true,
           ...(resultatsCalculs ? { resultatsCalculs } : {}),
-        });
-      const data = (await rep.json().catch(() => ({}))) as { reponse?: string; fournisseur?: string; error?: string };
-      if (!rep.ok || !data.reponse) throw new Error(data.error ?? `Erreur ${rep.status}`);
-      return data as { reponse: string; fournisseur?: string };
-    };
+        },
+        (texteRecu, via) => setEnCours({ texte: texteAffichableEnCours(texteRecu), via }),
+      );
 
     try {
       setEtape("reflexion");
@@ -490,6 +508,7 @@ Le fichier de référence étalon est : « ${refSource} ».
       // Le modèle a demandé des calculs : on les exécute ici, sur toutes les lignes, puis on lui rend les résultats
       const demandes = extraireRequetes(data.reponse);
       if (demandes && demandes.length) {
+        setEnCours(null);
         setEtape("calcul");
         calculs = demandes.map((d) => executerRequete(entetes, corps, d, estColonneSensible));
         setEtape("redaction");
@@ -504,264 +523,361 @@ Le fichier de référence étalon est : « ${refSource} ».
       }
       setMessages((p) => [...p, { role: "assistant", text: data.reponse, via: data.fournisseur, calculs }]);
     } catch (e) {
+      // Réponse coupée en route : on garde ce qui a déjà été écrit, suivi du message d'erreur
+      const partiel = e instanceof ErreurReponseIA ? texteAffichableEnCours(e.partiel) : "";
       setMessages((p) => [
         ...p,
+        ...(partiel ? [{ role: "assistant" as const, text: partiel }] : []),
         { role: "assistant", text: `⚠ ${e instanceof Error ? e.message : "Impossible d'obtenir une réponse."}` },
       ]);
     } finally {
+      setEnCours(null);
       setChargement(false);
     }
   }
 
+  function copierReponse(i: number, texte: string) {
+    void navigator.clipboard
+      .writeText(texte.replace(/^\s*DATENZA_TDC\s*:.*$/gim, "").trim())
+      .then(() => {
+        setCopie(i);
+        setTimeout(() => setCopie((c) => (c === i ? null : c)), 2000);
+      })
+      .catch(() => {});
+  }
+
   if (corps.length === 0) {
     return (
-      <div className="max-w-4xl mx-auto py-12 px-4 space-y-6">
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 md:p-12 text-center space-y-5 shadow-sm">
-          <div className="w-16 h-16 rounded-2xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto shadow-inner">
-            <FileSpreadsheet className="w-8 h-8" />
+      <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Assistant IA</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">Posez vos questions sur vos données, en français : classements, écarts, tendances, tableaux croisés.</p>
+        </div>
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-6 py-10 sm:py-14 text-center space-y-4 shadow-sm">
+          <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
+            <FileSpreadsheet className="w-7 h-7" aria-hidden="true" />
           </div>
-          <div className="space-y-2">
-            <h1 className="text-2xl font-black text-slate-900 dark:text-white">
-              Aucun fichier de données actif
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-              Pour interroger l&apos;Assistant IA et générer des analyses comparatives multi-sources, importez vos fichiers sur l&apos;accueil.
-            </p>
-          </div>
-          <div className="pt-2">
-            <Link
-              href="/analyse"
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-xl shadow transition"
-            >
-              Aller à l&apos;analyse
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
+          <p className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">Aucun fichier n&apos;est chargé</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+            Importez un fichier sur l&apos;accueil : l&apos;assistant pourra ensuite répondre à vos questions sur ses chiffres.
+          </p>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-sm transition"
+          >
+            <UploadCloud className="w-4 h-4" aria-hidden="true" />
+            Importer un fichier
+          </Link>
         </div>
       </div>
     );
   }
 
+  const BULLE_IA = "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl rounded-tl-md";
+  const nomMoteur = (id?: string) => dispo.find((f) => f.id === id)?.nom ?? id;
+
   return (
-    <div className="max-w-4xl mx-auto space-y-5 pb-12 font-sans">
-      {/* En-tête */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-purple-600">
-            {estBenchmarkActif ? `DATENZA BENCHMARK IA (${sourcesFichiers.length} SOURCES)` : "DATENZA INTELLIGENCE"}
-          </span>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 flex items-center gap-2">
-            Assistant IA
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          </h1>
-          <p className="text-slate-500 text-xs">
+    <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
+      {/* EN-TÊTE */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Assistant IA</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
             {estBenchmarkActif ? (
-              <span>
-                Benchmark actif sur <strong>{sourcesFichiers.length} fichiers</strong> ({corps.length.toLocaleString("fr-FR")} lignes cumulées). Référence étalon : <strong className="text-purple-700 dark:text-purple-300">{refSource}</strong>
-              </span>
+              <>
+                Comparez vos <strong className="font-semibold text-slate-800 dark:text-slate-200">{sourcesFichiers.length} fichiers</strong> en posant vos questions : écarts par rapport
+                à la référence, classements, tableaux croisés.
+              </>
             ) : (
-              <span>
-                Connecté à « {nomFichier} » ({corps.length.toLocaleString("fr-FR")} lignes, {entetes.length} colonnes)
-              </span>
+              <>Posez vos questions sur vos données, en français : classements, anomalies, tendances, tableaux croisés.</>
             )}
           </p>
         </div>
-
         {messages.length > 0 && (
           <button
+            type="button"
             onClick={() => setMessages([])}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-500 hover:text-rose-600 border border-slate-200 dark:border-slate-800 rounded-xl transition self-start sm:self-auto cursor-pointer"
+            disabled={chargement}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-400 border border-slate-200 dark:border-slate-700 rounded-xl transition self-start sm:self-auto cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            Effacer la discussion
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            Nouvelle discussion
           </button>
         )}
       </div>
 
-      {/* Cadre de discussion */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl h-[calc(100dvh-14rem)] min-h-[420px] md:h-[580px] flex flex-col shadow-sm overflow-hidden">
-        {/* Barre de contrôle supérieure */}
-        <div className="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs bg-slate-50/50 dark:bg-slate-850">
-          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-            <Cpu className="w-3.5 h-3.5 text-purple-600" />
-            <label htmlFor="moteur-ia" className="font-medium">Moteur :</label>
-            <select
-              id="moteur-ia"
-              value={fournisseur}
-              onChange={(e) => {
-                setFournisseur(e.target.value);
-                enregistrerFournisseur(e.target.value);
-              }}
-              className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-800 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500"
-            >
-              <option value="auto">Automatique (recommandé)</option>
-              {dispo.map((f) => (
-                <option key={f.id} value={f.id}>{f.nom}</option>
-              ))}
-            </select>
-          </div>
-
-          {estBenchmarkActif && (
-            <div className="flex items-center gap-2">
-              <Scale className="w-3.5 h-3.5 text-indigo-600" />
-              <label htmlFor="ref-source-ia" className="font-medium text-slate-600 dark:text-slate-400">Référence pivot :</label>
-              <select
-                id="ref-source-ia"
-                value={refSource}
-                onChange={(e) => setSourceRefChoisie(e.target.value)}
-                className="bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 rounded-lg px-2.5 py-1 text-indigo-700 dark:text-indigo-300 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                {sourcesFichiers.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <span className="text-[11px] text-slate-400 hidden md:inline">
-            {estBenchmarkActif ? "Analyse multi-sources synchronisée" : "Support Tableaux Croisés Dynamiques (TDC)"}
-          </span>
-        </div>
-
-        {/* Zone de discussion */}
-        <div className="flex-1 p-5 overflow-y-auto space-y-4">
-          <div className="flex justify-start">
-            <div className="max-w-[85%] p-4 rounded-2xl rounded-bl-none text-xs leading-relaxed bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 shadow-sm">
-              {estBenchmarkActif ? (
-                <div>
-                  Bonjour ! Le mode <strong>Benchmark Multi-Sources</strong> est actif sur <strong>{sourcesFichiers.length} fichiers</strong> :{" "}
-                  {sourcesFichiers.map((src, i) => (
-                    <span key={src}>
-                      <strong className={src === refSource ? "text-purple-600 dark:text-purple-300" : "text-slate-700 dark:text-slate-300"}>
-                        « {src} »{src === refSource ? " (Réf)" : ""}
-                      </strong>
-                      {i < sourcesFichiers.length - 1 ? ", " : ""}
-                    </span>
-                  ))}.
-                  <br className="my-1" />
-                  Posez-moi vos questions sur le classement des fichiers, les deltas d&apos;activité par rapport à « {refSource} », les dominances par catégorie, ou demandez-moi un TDC comparatif.
-                </div>
-              ) : (
-                <div>
-                  Bonjour ! Le fichier <strong>« {nomFichier} »</strong> ({corps.length.toLocaleString("fr-FR")} lignes) est actif.
-                  Posez-moi vos questions : classements, anomalies, ratios, tendances ou demandez-moi de générer un tableau croisé dynamique.
-                </div>
-              )}
-
-              {/* Note de réassurance et sécurité */}
-              <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>Garde-fou actif : données sensibles masquées et réponses limitées aux analyses statistiques globales.</span>
-              </div>
-            </div>
-          </div>
-
-          {messages.map((m, i) => (
-            <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-              <div
-                className={`max-w-[85%] p-4 rounded-2xl text-xs leading-relaxed shadow-sm ${
-                  m.role === "user"
-                    ? "bg-purple-600 text-white rounded-br-none whitespace-pre-wrap"
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-none"
-                }`}
-              >
-                {m.role === "assistant" ? (
-                  <>
-                    <ReponseIA texte={m.text} entetes={entetes} corps={corps} />
-                    {m.calculs && m.calculs.length > 0 && <CalculsIA calculs={m.calculs} />}
-                    {m.via && (
-                      <p className="mt-2 pt-2 border-t border-slate-200/50 dark:border-slate-700/50 text-[10px] text-slate-400">
-                        Réponse générée par {dispo.find((f) => f.id === m.via)?.nom ?? m.via}
-                      </p>
-                    )}
-                  </>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        {/* DISCUSSION */}
+        <section
+          aria-label="Discussion avec l'assistant"
+          className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl h-[calc(100dvh-13rem)] min-h-[460px] lg:h-[calc(100dvh-11rem)] lg:max-h-[860px] flex flex-col shadow-sm overflow-hidden"
+        >
+          <div className="flex-1 overflow-y-auto scrollbar-thin p-4 sm:p-5 space-y-4" aria-live="polite" aria-busy={chargement}>
+            {/* Accueil de l'assistant */}
+            <div className="flex items-start gap-2.5">
+              <Avatar />
+              <div className={`${BULLE_IA} max-w-[90%] px-4 py-3 text-sm leading-relaxed`}>
+                {estBenchmarkActif ? (
+                  <p>
+                    Bonjour ! J&apos;ai vos <strong>{sourcesFichiers.length} fichiers</strong> sous les yeux, avec «&nbsp;{refSource}&nbsp;» comme référence. Demandez-moi
+                    les écarts, le classement des fichiers ou un tableau croisé comparatif.
+                  </p>
                 ) : (
-                  m.text
+                  <p>
+                    Bonjour ! J&apos;ai le fichier <strong>«&nbsp;{nomFichier}&nbsp;»</strong> sous les yeux ({corps.length.toLocaleString("fr-FR")} lignes). Demandez-moi un
+                    classement, une tendance, les valeurs atypiques ou un tableau croisé.
+                  </p>
                 )}
               </div>
             </div>
-          ))}
 
-          {chargement && (
-            <div className="flex justify-start">
-              <div className="bg-slate-100 dark:bg-slate-800 p-3 rounded-2xl rounded-bl-none text-xs text-purple-600 dark:text-purple-400 flex items-center gap-2 font-medium shadow-sm">
-                <span className="w-2 h-2 rounded-full bg-purple-600 animate-ping"></span>
-                {etape === "calcul"
-                  ? `Calcul en cours sur les ${corps.length.toLocaleString("fr-FR")} lignes…`
-                  : etape === "redaction"
-                    ? "Calculs terminés, rédaction de la réponse…"
-                    : `DATENZA IA analyse les ${sourcesFichiers.length || 1} source(s) de données et prépare la réponse…`}
+            {/* Idées de questions, tant que la discussion est vide */}
+            {messages.length === 0 && suggestions.length > 0 && (
+              <div className="pl-0 sm:pl-10 space-y-2">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">Pour commencer, par exemple :</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {suggestions.map((sug) => (
+                    <button
+                      key={sug}
+                      type="button"
+                      onClick={() => void envoyerQuestion(sug)}
+                      disabled={chargement || connexionRequise}
+                      className="text-left px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-400 hover:bg-blue-50/60 dark:hover:bg-blue-950/30 text-xs text-slate-700 dark:text-slate-200 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 mb-1" aria-hidden="true" />
+                      {sug}
+                    </button>
+                  ))}
+                </div>
               </div>
+            )}
+
+            {messages.map((m, i) =>
+              m.role === "user" ? (
+                <div key={i} className="flex justify-end">
+                  <div className="max-w-[85%] px-4 py-2.5 rounded-2xl rounded-tr-md bg-blue-600 text-white text-sm leading-relaxed whitespace-pre-wrap shadow-sm">{m.text}</div>
+                </div>
+              ) : m.text.startsWith("⚠") ? (
+                <div key={i} className="flex items-start gap-2.5">
+                  <Avatar />
+                  <div role="alert" className="max-w-[90%] flex items-start gap-2 px-4 py-3 rounded-2xl rounded-tl-md border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-sm text-rose-800 dark:text-rose-200">
+                    <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                    <span>{m.text.replace(/^⚠\s*/, "")}</span>
+                  </div>
+                </div>
+              ) : (
+                <div key={i} className="flex items-start gap-2.5">
+                  <Avatar />
+                  <div className="max-w-[90%] min-w-0 space-y-1">
+                    <div className={`${BULLE_IA} px-4 py-3 text-sm leading-relaxed`}>
+                      <ReponseIA texte={m.text} entetes={entetes} corps={corps} />
+                      {m.calculs && m.calculs.length > 0 && <CalculsIA calculs={m.calculs} />}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      <button
+                        type="button"
+                        onClick={() => copierReponse(i, m.text)}
+                        className="inline-flex items-center gap-1 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                      >
+                        {copie === i ? <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
+                        {copie === i ? "Copié" : "Copier"}
+                      </button>
+                      {m.via && <span>Réponse de {nomMoteur(m.via)}</span>}
+                    </div>
+                  </div>
+                </div>
+              )
+            )}
+
+            {enCours?.texte && (
+              <div className="flex items-start gap-2.5">
+                <Avatar />
+                <div className={`${BULLE_IA} max-w-[90%] min-w-0 px-4 py-3 text-sm leading-relaxed`} aria-busy="true">
+                  <ReponseIA texte={enCours.texte} entetes={entetes} corps={corps} />
+                  <span className="inline-block w-1.5 h-4 ml-0.5 align-middle bg-blue-600 dark:bg-blue-400 animate-pulse rounded-sm" aria-hidden="true" />
+                </div>
+              </div>
+            )}
+
+            {chargement && !enCours?.texte && (
+              <div className="flex items-start gap-2.5">
+                <Avatar />
+                <div role="status" className={`${BULLE_IA} px-4 py-3 text-sm text-slate-700 dark:text-slate-300 flex items-center gap-2`}>
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                  {etape === "calcul"
+                    ? `Calcul sur les ${corps.length.toLocaleString("fr-FR")} lignes…`
+                    : etape === "redaction"
+                      ? "Calculs terminés, rédaction de la réponse…"
+                      : "Lecture des données et préparation de la réponse…"}
+                </div>
+              </div>
+            )}
+
+            <div ref={finDiscussionRef} />
+          </div>
+
+          {/* Questions suggérées, une fois la discussion lancée */}
+          {messages.length > 0 && suggestions.length > 0 && !connexionRequise && (
+            <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 overflow-x-auto scrollbar-none">
+              <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
+              {suggestions.map((sug) => (
+                <button
+                  key={sug}
+                  type="button"
+                  onClick={() => void envoyerQuestion(sug)}
+                  disabled={chargement}
+                  className="px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-[11px] text-slate-700 dark:text-slate-300 whitespace-nowrap transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {sug}
+                </button>
+              ))}
             </div>
           )}
 
-          <div ref={finDiscussionRef} />
-        </div>
+          {connexionRequise && (
+            <div className="px-4 py-3 border-t border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 text-sm text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span>
+                <strong>Connectez-vous pour poser vos questions.</strong> L&apos;assistant est réservé aux comptes DATENZA (création gratuite).
+              </span>
+              <Link href="/compte" className="shrink-0 self-start sm:self-auto px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
+                Se connecter
+              </Link>
+            </div>
+          )}
 
-        {/* Puces de questions suggérées */}
-        {suggestions.length > 0 && (
-          <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 flex items-center gap-2 overflow-x-auto text-xs">
-            <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-            {suggestions.map((sug, idx) => (
+          {/* Saisie : Entrée envoie, Maj + Entrée passe à la ligne */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!connexionRequise) void envoyerQuestion();
+            }}
+            className="p-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900"
+          >
+            <div className="flex items-end gap-2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-transparent px-2 py-1.5">
+              <textarea
+                ref={saisieRef}
+                rows={1}
+                aria-label="Votre question à l'assistant IA"
+                value={input}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  const t = e.currentTarget;
+                  t.style.height = "auto";
+                  t.style.height = `${Math.min(t.scrollHeight, 160)}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (!connexionRequise) void envoyerQuestion();
+                  }
+                }}
+                disabled={connexionRequise}
+                placeholder="Votre question…"
+                className="flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none max-h-40"
+              />
               <button
-                key={idx}
-                type="button"
-                onClick={() => void envoyerQuestion(sug)}
-                disabled={chargement || connexionRequise}
-                className="px-3 py-1 bg-white hover:bg-purple-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 hover:text-purple-700 dark:text-slate-300 dark:hover:text-purple-300 rounded-full border border-slate-200 dark:border-slate-700 whitespace-nowrap transition text-[11px] cursor-pointer"
+                type="submit"
+                disabled={chargement || !input.trim() || connexionRequise}
+                className="shrink-0 inline-flex items-center justify-center h-9 w-9 sm:w-auto sm:px-4 gap-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition cursor-pointer"
+                aria-label="Envoyer la question"
               >
-                {sug}
+                {chargement ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Send className="w-4 h-4" aria-hidden="true" />}
+                <span className="hidden sm:inline">Envoyer</span>
               </button>
-            ))}
-          </div>
-        )}
+            </div>
+            <p className="mt-1.5 px-1 text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Vérifiez les chiffres importants dans le détail des calculs.</p>
+          </form>
+        </section>
 
-        {connexionRequise && (
-          <div className="px-4 py-3 border-t border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span>
-              <strong>Connectez-vous pour poser vos questions.</strong> L&apos;assistant IA est réservé aux comptes DATENZA (création gratuite) ; vos fichiers restent dans votre navigateur.
-            </span>
-            <Link href="/compte" className="shrink-0 self-start sm:self-auto px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold">
-              Se connecter
+        {/* PANNEAU : fichier, réglages, confidentialité */}
+        <aside className="space-y-3 lg:sticky lg:top-4" aria-label="Fichier et réglages de l'assistant">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <FileSpreadsheet className="w-4 h-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+              Données interrogées
+            </h2>
+            <p className="text-sm font-medium text-slate-800 dark:text-slate-200 break-words">{nomFichier}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {corps.length.toLocaleString("fr-FR")} lignes, {entetes.length} colonnes
+              {estBenchmarkActif ? `, ${sourcesFichiers.length} fichiers comparés` : ""}
+            </p>
+            <Link href="/analyse" className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline">
+              Voir l&apos;analyse
+              <ArrowRight className="w-3 h-3" aria-hidden="true" />
             </Link>
           </div>
-        )}
 
-        {/* Champ de saisie */}
-        <div className="p-3 border-t border-slate-100 dark:border-slate-800 flex gap-2 bg-white dark:bg-slate-900">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && !connexionRequise && void envoyerQuestion()}
-            disabled={connexionRequise}
-            placeholder={
-              estBenchmarkActif
-                ? `Posez votre question comparative (ex: Quels sont les plus gros écarts vs ${refSource} ? Génère un TDC comparatif...)`
-                : "Posez votre question (ex: Quels sont les 3 meilleurs clients ? Génère un TDC par région...)"
-            }
-            className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          />
-          <button
-            onClick={() => void envoyerQuestion()}
-            disabled={chargement || !input.trim() || connexionRequise}
-            className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white font-semibold text-xs rounded-xl shadow transition inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Send className="w-3.5 h-3.5" />
-            Envoyer
-          </button>
-        </div>
-
-        {/* Bandeau de protection et de confidentialité */}
-        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-850 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>
-              <strong>Confidentialité garantie :</strong> Vos fichiers sont traités dans votre navigateur et ne sont enregistrés en ligne que si vous sauvegardez un projet dans votre compte. Les champs sensibles sont automatiquement masqués et l&apos;extraction de données brutes est restreinte.
-            </span>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <Settings2 className="w-4 h-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+              Réglages
+            </h2>
+            <div className="space-y-1">
+              <label htmlFor="moteur-ia" className="block text-xs text-slate-600 dark:text-slate-400">
+                Moteur d&apos;intelligence artificielle
+              </label>
+              <select
+                id="moteur-ia"
+                value={fournisseur}
+                onChange={(e) => {
+                  setFournisseur(e.target.value);
+                  enregistrerFournisseur(e.target.value);
+                }}
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-sm text-slate-800 dark:text-slate-100"
+              >
+                <option value="auto">Automatique (recommandé)</option>
+                {dispo.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.nom}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">« Automatique » passe au moteur suivant si l&apos;un d&apos;eux ne répond pas.</p>
+            </div>
+            {estBenchmarkActif && (
+              <div className="space-y-1">
+                <label htmlFor="ref-source-ia" className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                  <Scale className="w-3.5 h-3.5" aria-hidden="true" />
+                  Fichier de référence pour les écarts
+                </label>
+                <select
+                  id="ref-source-ia"
+                  value={refSource}
+                  onChange={(e) => setSourceRefChoisie(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-sm text-slate-800 dark:text-slate-100"
+                >
+                  {sourcesFichiers.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
-        </div>
+
+          <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/20 p-4 space-y-1.5">
+            <h2 className="text-sm font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              Vos données restent protégées
+            </h2>
+            <ul className="text-xs text-emerald-900/90 dark:text-emerald-200/90 space-y-1 list-disc pl-4">
+              <li>L&apos;assistant reçoit un résumé du fichier, quelques lignes d&apos;exemple et les résultats des calculs, jamais le fichier entier.</li>
+              <li>Les colonnes sensibles (noms, téléphones, e-mails…) sont masquées.</li>
+              <li>Les calculs sont faits dans votre navigateur, sur toutes les lignes.</li>
+              <li>Rien n&apos;est enregistré en ligne, sauf si vous enregistrez un projet.</li>
+            </ul>
+          </div>
+        </aside>
       </div>
     </div>
+  );
+}
+
+function Avatar() {
+  return (
+    <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm">
+      <Sparkles className="w-4 h-4" />
+    </span>
   );
 }

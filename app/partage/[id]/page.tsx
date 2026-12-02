@@ -7,6 +7,7 @@ import { Eye } from "lucide-react";
 import { DataProvider, useData } from "../../context/DataContext";
 import AnalysePage from "../../analyse/page";
 import { chargerPartage, type ProjetPartage } from "../../../lib/projets/depot";
+import PartageReseaux from "../../components/PartageReseaux";
 
 /** L'analyse s'affiche une fois le projet partagé chargé dans son propre contexte de données. */
 function Contenu() {
@@ -15,7 +16,7 @@ function Contenu() {
   return <AnalysePage />;
 }
 
-const ATTENTE = <p className="max-w-xl mx-auto py-16 text-center text-sm text-slate-500">Ouverture du projet partagé…</p>;
+const ATTENTE = <p className="max-w-xl mx-auto py-16 text-center text-sm text-slate-500 dark:text-slate-400">Ouverture du projet partagé…</p>;
 
 /** L'identifiant du lien n'est connu qu'à la visite : la page attend dans un Suspense. */
 export default function PartagePage() {
@@ -53,7 +54,7 @@ function ProjetPartageVue() {
     return (
       <div className="max-w-xl mx-auto py-16 text-center space-y-4">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Projet partagé indisponible</h1>
-        <p className="text-sm text-slate-500">{erreur}</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{erreur}</p>
         <Link href="/" className="inline-block rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition">
           Découvrir DATENZA
         </Link>
@@ -76,6 +77,9 @@ function ProjetPartageVue() {
           {majLe && !isNaN(majLe.getTime()) ? `, mis à jour le ${majLe.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })}` : ""}.
           Vous pouvez filtrer et explorer : rien n&apos;est modifié chez son propriétaire, et vos propres fichiers ne sont pas touchés.
         </p>
+      </div>
+      <div className="max-w-6xl mx-auto print:hidden px-1">
+        <PartageReseaux url={`${window.location.origin}/partage/${id}`} nomProjet={projet.nom} visiteur />
       </div>
       {/* Contexte de données isolé : la session du visiteur n'est ni lue ni écrasée */}
       <DataProvider key={id} etatInitial={projet.etat} lectureSeule>

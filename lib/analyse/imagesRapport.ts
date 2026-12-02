@@ -1,18 +1,17 @@
 /**
- * Redessine hors écran les graphiques de l'analyse pour les insérer dans le rapport Word (navigateur uniquement).
- * Fond blanc, haute résolution, sans animation ; les cartes géographiques ne sont pas reproduites.
+ * Images des graphiques pour les exports (PowerPoint, Word), dessinées hors écran avec exactement le même habillage
+ * et les mêmes réglages que l'écran (lib/analyse/styleGraphique.ts) : couleurs, valeurs écrites, dégradés, total
+ * au centre des anneaux. Toujours en thème clair, sur fond blanc, en haute résolution. Navigateur uniquement.
+ * Les cartes géographiques et les radars ne sont pas reproduits ici.
  */
 import type { GraphiqueEpingle } from "../../app/context/DataContext";
 import type { ImageRapport } from "./exportWord";
+import { creerOptionsChart, creerOptionsNuage, creerTotalAuCentre, donneesGraphique, donneesNuage } from "./styleGraphique";
 
-const LARGEUR = 1000;
-const HAUTEUR = 560;
-const RESOLUTION = 2;
+const RESOLUTION = 3;
 const MAX_GRAPHIQUES = 10;
-// L'image est réduite à la largeur d'une page : des libellés plus grands restent lisibles une fois imprimés
-const POLICE = 16;
 
-type TypeChart = "bar" | "line" | "pie" | "doughnut" | "radar" | "scatter";
+type TypeChart = "bar" | "line" | "pie" | "doughnut" | "scatter";
 
 function typeChart(g: GraphiqueEpingle): TypeChart | null {
   switch (g.type) {
@@ -27,8 +26,6 @@ function typeChart(g: GraphiqueEpingle): TypeChart | null {
       return "pie";
     case "Anneau":
       return "doughnut";
-    case "Radar":
-      return "radar";
     case "Nuage":
       return g.nuage ? "scatter" : null;
     default:
@@ -42,78 +39,79 @@ function commentaire(g: GraphiqueEpingle): string | undefined {
   return g.interpretation?.split("\n").find((l) => l.trim().length > 20)?.trim();
 }
 
-async function versOctets(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
-  if (!blob) throw new Error("Image du graphique impossible à produire.");
-  return new Uint8Array(await blob.arrayBuffer());
+export interface ImageGraphique {
+  png: Uint8Array;
+  /** « image/png;base64,… » : la forme attendue par PowerPoint (pptxgenjs). */
+  base64: string;
+  /** Taille d'affichage (pixels CSS) : l'image elle-même est trois fois plus fine. */
+  largeur: number;
+  hauteur: number;
 }
 
+/** Hauteur adaptée : un classement horizontal grandit avec le nombre de barres. */
+export function hauteurPour(g: GraphiqueEpingle, hauteurBase: number): number {
+  const n = g.labels?.length || 0;
+  return g.horizontal && g.type === "Barres" ? Math.max(hauteurBase, Math.min(900, n * 28 + 60)) : hauteurBase;
+}
+
+/** Dessine un graphique comme à l'écran et renvoie son image PNG ; null si ce type n'est pas reproductible. */
+export async function rendreImageGraphique(g: GraphiqueEpingle, largeur: number, hauteur: number): Promise<ImageGraphique | null> {
+  const type = typeChart(g);
+  if (!type) return null;
+  const [{ default: Chart }, { default: Etiquettes }] = await Promise.all([import("chart.js/auto"), import("chartjs-plugin-datalabels")]);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = largeur;
+  canvas.height = hauteur;
+  const nbPoints = g.type === "Nuage" ? Math.min(1, g.nuage?.nbPoints ?? 0) : g.labels?.length || 0;
+  const options =
+    type === "scatter"
+      ? creerOptionsNuage(g, false)
+      : { ...creerOptionsChart(g, nbPoints, undefined, { sombre: false, etroit: false }), ...(type === "doughnut" ? { cutout: "64%" } : {}) };
+  const data = type === "scatter" ? donneesNuage(g) : donneesGraphique(g, false);
+
+  // Seule la destruction est utilisée : un type minimal évite les incompatibilités entre versions des types de Chart.js
+  let graphique: { destroy: () => void } | null = null;
+  try {
+    graphique = new Chart(canvas, {
+      type,
+      data: data as never,
+      options: { ...(options as object), responsive: false, maintainAspectRatio: false, animation: false, devicePixelRatio: RESOLUTION } as never,
+      plugins: [
+        Etiquettes,
+        ...(type === "doughnut" ? [creerTotalAuCentre(false)] : []),
+        {
+          id: "fondBlanc",
+          beforeDraw: (c: { ctx: CanvasRenderingContext2D; width: number; height: number }) => {
+            c.ctx.save();
+            c.ctx.fillStyle = "#ffffff";
+            c.ctx.fillRect(0, 0, c.width, c.height);
+            c.ctx.restore();
+          },
+        },
+      ] as never,
+    });
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
+    if (!blob) return null;
+    const png = new Uint8Array(await blob.arrayBuffer());
+    let binaire = "";
+    for (let i = 0; i < png.length; i += 0x8000) binaire += String.fromCharCode(...png.subarray(i, i + 0x8000));
+    return { png, base64: `image/png;base64,${btoa(binaire)}`, largeur, hauteur };
+  } catch {
+    // Un graphique impossible à reproduire ne doit pas empêcher l'export : l'appelant garde sa solution de repli
+    return null;
+  } finally {
+    graphique?.destroy();
+  }
+}
+
+/** Images du rapport Word : largeur d'une page, mêmes graphiques que l'écran. */
 export async function rendreGraphiques(graphiques: GraphiqueEpingle[]): Promise<ImageRapport[]> {
-  const { default: Chart } = await import("chart.js/auto");
   const images: ImageRapport[] = [];
   for (const g of graphiques) {
     if (images.length >= MAX_GRAPHIQUES) break;
-    const type = typeChart(g);
-    if (!type) continue;
-    const canvas = document.createElement("canvas");
-    // Taille logique : Chart.js multiplie lui-même par devicePixelRatio (sinon les polices paraissent deux fois trop petites)
-    canvas.width = LARGEUR;
-    canvas.height = HAUTEUR;
-    const circulaire = type === "pie" || type === "doughnut";
-    const data =
-      type === "scatter" && g.nuage
-        ? {
-            datasets: g.nuage.series.map((s, i) => ({
-              label: s.nom,
-              data: s.points,
-              backgroundColor: ["#2563eb", "#d97706", "#059669", "#dc2626", "#7c3aed"][i % 5],
-              pointRadius: 3,
-            })),
-          }
-        : { labels: g.labels, datasets: g.datasets.map((d) => ({ ...d, fill: g.type === "Aires" ? true : d.fill })) };
-    let graphique: InstanceType<typeof Chart> | null = null;
-    try {
-      graphique = new Chart(canvas, {
-        type,
-        data: data as never,
-        options: {
-          responsive: false,
-          animation: false,
-          devicePixelRatio: RESOLUTION,
-          locale: "fr-FR",
-          indexAxis: g.horizontal ? "y" : "x",
-          plugins: {
-            legend: { display: circulaire || g.datasets.length > 1 || type === "scatter", position: "bottom", labels: { font: { size: POLICE }, boxWidth: 18 } },
-            title: { display: false },
-            // Plugin d'étiquettes éventuellement enregistré ailleurs dans l'application
-            ...({ datalabels: { display: false } } as object),
-          },
-          scales: circulaire || type === "radar"
-            ? undefined
-            : {
-                x: { stacked: g.empile, ticks: { font: { size: POLICE } }, title: { display: !!g.axes?.x, text: g.axes?.x, font: { size: POLICE } } },
-                y: { stacked: g.empile, beginAtZero: type !== "scatter", ticks: { font: { size: POLICE } }, title: { display: !!g.axes?.y, text: g.axes?.y, font: { size: POLICE } } },
-              },
-        },
-        plugins: [
-          {
-            id: "fondBlanc",
-            beforeDraw: (c) => {
-              const ctx = c.ctx;
-              ctx.save();
-              ctx.fillStyle = "#ffffff";
-              ctx.fillRect(0, 0, c.width, c.height);
-              ctx.restore();
-            },
-          },
-        ],
-      });
-      images.push({ titre: g.titre, png: await versOctets(canvas), largeur: LARGEUR, hauteur: HAUTEUR, commentaire: commentaire(g) });
-    } catch {
-      // Un graphique impossible à reproduire ne doit pas empêcher le rapport : il est simplement omis
-    } finally {
-      graphique?.destroy();
-    }
+    const image = await rendreImageGraphique(g, 640, hauteurPour(g, 360));
+    if (image) images.push({ titre: g.titre, png: image.png, largeur: image.largeur, hauteur: image.hauteur, commentaire: commentaire(g) });
   }
   return images;
 }

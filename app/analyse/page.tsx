@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -13,12 +13,13 @@ import TestsStatistiques from "../components/TestsStatistiques";
 import PanneauRecette from "../components/PanneauRecette";
 import AnalysesMetier from "../components/AnalysesMetier";
 import BlocSecurise from "../components/BlocSecurise";
+import { ETAPES_ANALYSE, PanneauEtape, RailEtapes } from "../components/EtapesAnalyse";
 import { estVersionPerimee, rechargerPourNouvelleVersion } from "../../lib/erreurs";
 import { formaterP } from "../../lib/analyse/inference";
 import ModeleDonnees from "../components/ModeleDonnees";
 import { exporterRapportPowerPoint, type BlocRapportExport, type DonneesExportPptx, type GraphiqueExport } from "../../lib/analyse/exportPptx";
 import { exporterExcelExecutive } from "../../lib/analyse/exportExcel";
-import { useData } from "../context/DataContext";
+import { useData, type GraphiqueEpingle } from "../context/DataContext";
 import {
   parseNombre,
   estValeurVide,
@@ -40,23 +41,20 @@ import {
   AlertTriangle,
   BarChart3,
   TrendingUp,
-  Layers,
   Database,
   PieChart,
   Scale,
   Lightbulb,
   ChevronDown,
-  MapPin,
-  Table,
   Link2,
   FileText,
   Sparkles,
   Loader2,
   RefreshCw,
   FlaskConical,
-  Briefcase,
+  Download,
 } from "lucide-react";
-import { appelerIA } from "../../lib/ia/appelIA";
+import { appelerIAEnFlux } from "../../lib/ia/appelIA";
 
 // Import dynamique sans SSR pour éviter le conflit d'instance DOM de Leaflet
 const CarteGeographique = dynamic(
@@ -64,7 +62,7 @@ const CarteGeographique = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-96 w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 animate-pulse flex items-center justify-center text-xs text-slate-400">
+      <div className="h-96 w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 animate-pulse flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
         Chargement de la carte géographique...
       </div>
     ),
@@ -311,19 +309,15 @@ export default function AnalysePage() {
   const [chargementCorrIA, setChargementCorrIA] = useState(false);
   const [erreurCorrIA, setErreurCorrIA] = useState<string | null>(null);
 
-  const allerASection = (id: string) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-
-    if (el.tagName === "DETAILS") {
-      (el as HTMLDetailsElement).open = true;
-    }
-    const parentDetails = el.closest("details");
-    if (parentDetails) {
-      parentDetails.open = true;
-    }
-
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Étape affichée : lue dans l'adresse (#graphiques…), pour qu'un rechargement ou un lien partagé y ramène
+  const etape = useSyncExternalStore(abonnerEtape, lireEtape, () => ETAPES_ANALYSE[0].id);
+  const [carteDemandee, setCarteDemandee] = useState(false);
+  const choisirEtape = (id: string) => {
+    if (id === "graphiques") setCarteDemandee(true);
+    window.history.replaceState(null, "", `#${id}`);
+    window.dispatchEvent(new Event(EVENEMENT_ETAPE));
+    const debut = document.getElementById("debut-etapes");
+    if (debut && debut.getBoundingClientRect().top < 0) debut.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const resultatActif = useMemo(() => {
@@ -637,10 +631,12 @@ export default function AnalysePage() {
   }, [estBenchmarkActif, colonnesPourCorrelations, colonnesTemporelles, entetes, corpsParSource, refSource, autresSources]);
 
   const imprimerRapport = () => {
+    setCarteDemandee(true);
     document.querySelectorAll("details").forEach((el) => el.setAttribute("open", "true"));
+    // Laisse à la carte le temps de se dessiner avant l'impression
     setTimeout(() => {
       window.print();
-    }, 80);
+    }, 700);
   };
 
   // Liste exacte des graphiques du PowerPoint : même contenu et même ordre qu'à l'écran
@@ -825,13 +821,25 @@ export default function AnalysePage() {
         }
       }
 
+      // Chaque graphique entre dans le PowerPoint tel qu'il est à l'écran (même dessin, en image haute résolution).
+      // Un graphique que ce dessin ne sait pas reproduire garde le graphique PowerPoint natif.
+      const { rendreImageGraphique, hauteurPour } = await import("../../lib/analyse/imagesRapport");
+      const graphiquesAvecImages = await Promise.all(
+        graphiquesExport.map(async (g) => {
+          if (g.image) return g;
+          const epingle = g as unknown as GraphiqueEpingle;
+          const image = await rendreImageGraphique(epingle, 760, hauteurPour(epingle, 523));
+          return image ? { ...g, image: image.base64 } : g;
+        })
+      );
+
       await exporterRapportPowerPoint({
         nomProjet: nomFichier || "Analyse Datenza",
         entetes: entetes,
         corps: corps,
         analyse: resultatActif,
         rapport: rapportFinal,
-        graphiquesEpingles: graphiquesExport,
+        graphiquesEpingles: graphiquesAvecImages,
         tdcManuel: tdcManuelExport,
         syntheseCorrelationsIA: syntheseCorrIA ?? undefined,
       });
@@ -891,18 +899,17 @@ Ne mets ni introduction ni conclusion.`;
 
       const moteurPref = typeof window !== "undefined" ? lireFournisseur() : "auto";
 
-      const rep = await appelerIA({
+      // Le texte s'affiche au fur et à mesure qu'il arrive
+      const data = await appelerIAEnFlux(
+        {
           question,
           contexte: JSON.stringify({ fichier: nomFichier, nbLignes: corps.length, topRelations }),
           fournisseur: moteurPref || "auto",
           langueConversation: "fr",
           langueApp: "fr",
-        });
-
-      const data = (await rep.json().catch(() => ({}))) as { reponse?: string; error?: string };
-      if (!rep.ok || !data.reponse) {
-        throw new Error(data.error || `Erreur (${rep.status})`);
-      }
+        },
+        (texteRecu) => setSyntheseCorrIA(texteRecu),
+      );
 
       setSyntheseCorrIA(data.reponse);
     } catch (err) {
@@ -916,7 +923,7 @@ Ne mets ni introduction ni conclusion.`;
     return (
       <div className="max-w-4xl mx-auto py-16 text-center space-y-4">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Analyse des données</h1>
-        <p className="text-slate-500 text-sm">
+        <p className="text-slate-500 dark:text-slate-400 text-sm">
           Aucun fichier actif n&apos;est chargé. Veuillez importer des fichiers sur l&apos;accueil ou effectuer une consolidation.
         </p>
         <Link
@@ -929,730 +936,633 @@ Ne mets ni introduction ni conclusion.`;
     );
   }
 
+  const tauxCompletude =
+    estBenchmarkActif && statsGlobalesMulti
+      ? Math.round(statsGlobalesMulti.resumeSources.reduce((a, b) => a + b.completude, 0) / (sourcesFichiers.length || 1))
+      : completudeGlobale;
+  const nbFaits = estBenchmarkActif
+    ? syntheseComparativeCards.length
+    : rapportActif.filter((b) => !(b.type === "mesure" && (resultatActif?.mesures?.length ?? 0) > 0)).length;
+  const indicationsEtapes: Record<string, string> = {
+    donnees: `${fmt(corps.length)} lignes`,
+    synthese: `${nbFaits} faits marquants`,
+    statistiques: `${noms.length} colonnes`,
+    graphiques: `${graphiquesPourPptx.length} dans le rapport`,
+  };
+
   return (
-    <div className="max-w-6xl mx-auto space-y-8 pb-16 text-slate-800 dark:text-slate-100 font-sans">
-      {/* EN-TÊTE EXCLUSIF À L'EXPORT PDF */}
-      <div className="print-only mb-6 pb-3 border-b-2 border-slate-900">
+    <div className="max-w-6xl mx-auto space-y-5 pb-16 text-slate-800 dark:text-slate-100 font-sans">
+      {/* EN-TÊTE DU PDF (l'en-tête de l'écran n'est pas imprimé) */}
+      <div className="print-only mb-4 pb-3 border-b-2 border-slate-900">
         <div className="flex justify-between items-end">
           <div>
-            <span className="text-[10px] font-bold tracking-widest uppercase text-blue-700">
-              DATENZA ANALYTICS PLATFORM · RAPPORT D&apos;AUDIT
-            </span>
-            <h1 className="text-xl font-black text-slate-900 mt-0.5">
-              Synthèse Décisionnelle &amp; Tableau de Bord
-            </h1>
+            <p className="text-xs font-bold text-blue-700">Rapport d&apos;analyse DATENZA</p>
+            <p className="text-xl font-black text-slate-900 mt-0.5">Analyse de « {nettoyerNomAffichage(nomFichier) || "vos données"} »</p>
             <p className="text-xs text-slate-600">
-              Jeu de données : <strong>{nettoyerNomAffichage(nomFichier) || "Données importées"}</strong> ({corps.length.toLocaleString("fr-FR")} lignes)
+              {fmt(corps.length)} lignes et {noms.length} colonnes. Étapes : {ETAPES_ANALYSE.slice(0, 5).map((e, i) => `${i + 1}. ${e.titre}`).join(", ")}.
             </p>
           </div>
-          <div className="text-right text-[10px] text-slate-500 font-medium">
-            <p>Document généré le {new Date().toLocaleDateString("fr-FR")}</p>
-            <p className="font-bold text-slate-800">Confidentiel Direction</p>
-          </div>
+          <p className="text-right text-[10px] text-slate-500 font-medium">Édition du {new Date().toLocaleDateString("fr-FR")}</p>
         </div>
       </div>
 
-      {/* 1. BANDEAU DE PILOTAGE COBALT EXECUTIVE */}
-      <section className="bg-slate-900 border border-slate-800 text-white rounded-3xl p-5 sm:p-8 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-300 text-[11px] sm:text-xs font-bold tracking-wide uppercase">
-              <span className="w-2 h-2 rounded-full bg-blue-400"></span>
-              {estBenchmarkActif
-                ? `DATENZA · Benchmark Multi-Sources (${sourcesFichiers.length} fichiers)`
-                : "DATENZA · Centre de pilotage & Analyse"}
-            </div>
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight text-white">
-              {estBenchmarkActif ? "Tableau de Bord & Benchmark Comparatif" : "Tableau de bord & Rapport d'analyse"}
-            </h1>
-            <p className="text-xs md:text-sm text-slate-400 max-w-2xl leading-relaxed">
-              {estBenchmarkActif
-                ? "Confrontation directe des indicateurs clés, profils détaillés par fichier et analyse des séries."
-                : "Vue synthétique, indicateurs clés de qualité et analyses détaillées de votre jeu de données."}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-2 pt-2 text-xs text-slate-300">
-              <span className="font-semibold text-white">
-                {estBenchmarkActif ? "Fichiers confrontés :" : "Fichier actif :"}
-              </span>
-              {estBenchmarkActif ? (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {sourcesFichiers.map((src) => (
-                    <span
-                      key={src}
-                      title={src}
-                      className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] sm:text-[11px] ${
-                        src === refSource
-                          ? "bg-blue-900/60 border-blue-500 text-blue-200 font-bold"
-                          : "bg-slate-800 border-slate-700 text-slate-300"
-                      }`}
-                    >
-                      {nettoyerNomAffichage(src)} {src === refSource && "(Réf)"}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <span className="bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700 text-blue-300 font-mono text-xs">
-                  {nettoyerNomAffichage(nomFichier) || "Données importées"}
-                </span>
-              )}
-            </div>
-
-            {estBenchmarkActif && (
-              <div className="flex items-center gap-2 pt-2 text-xs">
-                <span className="font-semibold text-slate-300">Réf étalon (Pivot) :</span>
-                <select
-                  value={refSource}
-                  onChange={(e) => setSourceRefChoisie(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-blue-300 text-xs font-bold rounded-lg px-2 py-1 focus:ring-1 focus:ring-blue-500"
-                >
-                  {sourcesFichiers.map((src) => (
-                    <option key={src} value={src}>{nettoyerNomAffichage(src)}</option>
-                  ))}
-                </select>
-                <span className="text-[11px] text-slate-400">
-                  ({autresSources.length} autre(s) comparé(s))
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 print:hidden w-full sm:w-auto mt-4 lg:mt-0 shrink-0">
-            <button
-              onClick={telechargerPowerPoint}
-              disabled={exportPptxEnCours}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60 disabled:cursor-wait"
-            >
-              <Presentation className="w-4 h-4 shrink-0" />
-              <span>{exportPptxEnCours ? "Génération PPTX…" : "PowerPoint (.pptx)"}</span>
-            </button>
-
-            <BoutonSupprimerDonnees />
-
-            <button
-              onClick={imprimerRapport}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5 shrink-0" />
-              <span>PDF</span>
-            </button>
-
-            <button
-              onClick={telechargerExcelPropre}
-              disabled={exportExcelEnCours}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60 disabled:cursor-wait"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>{exportExcelEnCours ? "Export…" : "Excel (.xlsx)"}</span>
-            </button>
-
-            <button
-              onClick={telechargerWord}
-              disabled={exportWordEnCours}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60 disabled:cursor-wait"
-            >
-              <FileText className="w-4 h-4 text-sky-400 shrink-0" />
-              <span>{exportWordEnCours ? "Rédaction…" : "Word (.docx)"}</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. CARTES D'INDICATEURS CLÉS (2x2 SUR MOBILE) */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 print:grid-cols-4">
-        <div className={`${carteStyle} p-3.5 sm:p-5 flex items-center justify-between`}>
-          <div>
-            <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
-              {estBenchmarkActif ? "Volumétrie" : "Lignes"}
-            </p>
-            <h3 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-              {fmt(corps.length)}
-            </h3>
-            <p className="text-[10px] sm:text-[11px] text-blue-600 dark:text-blue-400 mt-0.5 font-medium truncate">
-              {estBenchmarkActif ? (
-                <span>Réf : <strong>{fmt(corpsParSource.get(refSource)?.length || 0)}</strong> lig.</span>
-              ) : (
-                "Enregistrements"
-              )}
-            </p>
-          </div>
-          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold shrink-0">
-            {estBenchmarkActif ? <Scale className="w-4 h-4 sm:w-6 sm:h-6" /> : <Database className="w-4 h-4 sm:w-6 sm:h-6" />}
-          </div>
-        </div>
-
-        <div className={`${carteStyle} p-3.5 sm:p-5 flex items-center justify-between`}>
-          <div>
-            <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">Variables</p>
-            <h3 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-              {noms.length}
-            </h3>
-            <p className="text-[10px] sm:text-[11px] text-blue-600 dark:text-blue-400 mt-0.5 font-medium truncate">
-              {colonnesMesurables.length} mesure{colonnesMesurables.length > 1 ? "s" : ""} · {Math.max(0, noms.length - colonnesMesurables.length)} autre{noms.length - colonnesMesurables.length > 1 ? "s" : ""}
-            </p>
-          </div>
-          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center font-bold shrink-0">
-            <Layers className="w-4 h-4 sm:w-6 sm:h-6" />
-          </div>
-        </div>
-
-        <div className={`${carteStyle} p-3.5 sm:p-5 flex items-center justify-between`}>
-          <div>
-            <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
-              {estBenchmarkActif ? "Sources" : "Rapport PPTX"}
-            </p>
-            <h3 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-              {estBenchmarkActif ? `${sourcesFichiers.length}` : graphiquesPourPptx.length}
-            </h3>
-            <p className="text-[10px] sm:text-[11px] text-blue-600 dark:text-blue-400 mt-0.5 font-medium truncate">
-              {estBenchmarkActif ? "Séries sync" : `graphique${graphiquesPourPptx.length > 1 ? "s" : ""} dans le rapport`}
-            </p>
-          </div>
-          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold shrink-0">
-            <BarChart3 className="w-4 h-4 sm:w-6 sm:h-6" />
-          </div>
-        </div>
-
-        <div className={`${carteStyle} p-3.5 sm:p-5 flex items-center justify-between`}>
-          <div>
-            <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">Complétude</p>
-            <h3 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-              {estBenchmarkActif && statsGlobalesMulti
-                ? `${Math.round(
-                    statsGlobalesMulti.resumeSources.reduce((a, b) => a + b.completude, 0) /
-                      (sourcesFichiers.length || 1)
-                  )} %`
-                : `${completudeGlobale} %`}
-            </h3>
-            {(() => {
-              // Le libellé dit ce qu'il en est vraiment : « Données intègres » s'affichait même avec des cellules vides
-              const taux = estBenchmarkActif && statsGlobalesMulti
-                ? Math.round(statsGlobalesMulti.resumeSources.reduce((a, b) => a + b.completude, 0) / (sourcesFichiers.length || 1))
-                : completudeGlobale;
-              return (
-                <p className={`text-[10px] sm:text-[11px] mt-0.5 font-medium truncate ${taux >= 100 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-                  {taux >= 100 ? "Aucune cellule vide" : `${100 - taux} % de cellules vides`}
-                </p>
-              );
-            })()}
-          </div>
-          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold shrink-0">
-            <CheckCircle2 className="w-4 h-4 sm:w-6 sm:h-6" />
-          </div>
-        </div>
-      </section>
-
-      {/* 3. BARRE D'OUTILS */}
-      <BandeauSource />
-
-      <div className="print:hidden">
-        <BlocSecurise nom="Filtres et colonnes calculées"><BarreOutilsDonnees /></BlocSecurise>
-        <BlocSecurise nom="Étapes de préparation"><PanneauRecette /></BlocSecurise>
-      </div>
-
-      <BlocSecurise nom="Modèle de données"><ModeleDonnees /></BlocSecurise>
-
-      {/* BARRE D'ACCÈS RAPIDE */}
-      <nav
-        aria-label="Navigation rapide de l'analyse"
-        className="print:hidden sticky top-0 z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2 shadow-md flex items-center gap-2 overflow-x-auto scrollbar-none"
-      >
-        <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase px-2 shrink-0">
-          Aller à :
-        </span>
-
-        <button
-          type="button"
-          onClick={() => allerASection("sec-synthese")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/80 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0 cursor-pointer border border-transparent hover:border-blue-200/60 dark:hover:border-blue-800/60"
-        >
-          <FileText className="w-3.5 h-3.5 text-blue-500" />
-          <span>Synthèse</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => allerASection("sec-stats")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/80 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0 cursor-pointer border border-transparent hover:border-blue-200/60 dark:hover:border-blue-800/60"
-        >
-          <BarChart3 className="w-3.5 h-3.5 text-indigo-500" />
-          <span>Statistiques</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => allerASection("sec-correlations")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/80 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0 cursor-pointer border border-transparent hover:border-blue-200/60 dark:hover:border-blue-800/60"
-        >
-          <Link2 className="w-3.5 h-3.5 text-cyan-500" />
-          <span>Corrélations</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => allerASection("sec-tests")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/80 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0 cursor-pointer border border-transparent hover:border-blue-200/60 dark:hover:border-blue-800/60"
-        >
-          <FlaskConical className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Tests</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => allerASection("sec-metier")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/80 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0 cursor-pointer border border-transparent hover:border-blue-200/60 dark:hover:border-blue-800/60"
-        >
-          <Briefcase className="w-3.5 h-3.5 text-amber-500" />
-          <span>Métier</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => allerASection("sec-previsions")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/80 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0 cursor-pointer border border-transparent hover:border-blue-200/60 dark:hover:border-blue-800/60"
-        >
-          <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Prévisions</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => allerASection("sec-graphiques")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/80 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0 cursor-pointer border border-transparent hover:border-blue-200/60 dark:hover:border-blue-800/60"
-        >
-          <PieChart className="w-3.5 h-3.5 text-purple-500" />
-          <span>Graphiques</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => allerASection("sec-carte")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/80 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0 cursor-pointer border border-transparent hover:border-blue-200/60 dark:hover:border-blue-800/60"
-        >
-          <MapPin className="w-3.5 h-3.5 text-rose-500" />
-          <span>Carte</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => allerASection("sec-tdc")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-blue-50 hover:text-blue-600 dark:bg-slate-800/80 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 text-xs font-semibold text-slate-700 dark:text-slate-300 transition shrink-0 cursor-pointer border border-transparent hover:border-blue-200/60 dark:hover:border-blue-800/60"
-        >
-          <Table className="w-3.5 h-3.5 text-amber-500" />
-          <span>Tableau Croisé (TCD)</span>
-        </button>
-      </nav>
-
-      {/* 4. DÉPLIANT 1 : SYNTHÈSE EXÉCUTIVE (2 COLONNES SUR MOBILE) */}
-      <BlocSecurise nom="Synthèse">
-      <Depliant
-        id="sec-synthese"
-        titre={estBenchmarkActif ? `Synthèse exécutive (${sourcesFichiers.length} fichiers)` : "Synthèse exécutive & Faits marquants"}
-        detail={estBenchmarkActif ? `${syntheseComparativeCards.length} constats` : `${rapportActif.filter((b) => !(b.type === "mesure" && (resultatActif?.mesures?.length ?? 0) > 0)).length} points clés`}
-        parDefautOuvert={true}
-      >
-        <div className="space-y-4">
+      {/* EN-TÊTE : le fichier analysé, résumé en une phrase */}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:hidden">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
+            {estBenchmarkActif ? `Comparaison de ${sourcesFichiers.length} fichiers` : `Analyse de « ${nettoyerNomAffichage(nomFichier) || "vos données"} »`}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {fmt(corps.length)} lignes et {noms.length} colonnes, {tauxCompletude >= 100 ? "aucune cellule vide" : `${100 - tauxCompletude} % de cellules vides`}.
+          </p>
           {estBenchmarkActif && (
-            <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-xs text-blue-950 dark:text-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-              <div>
-                <p className="font-bold text-xs sm:text-sm text-blue-900 dark:text-blue-100 flex items-center gap-1.5">
-                  <Scale className="w-4 h-4 text-blue-600 shrink-0" />
-                  Pivot : {nettoyerNomAffichage(refSource)}
-                </p>
-                <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Écarts mesurés entre vos {sourcesFichiers.length} fichiers.
-                </p>
-              </div>
-              <div className="text-left sm:text-right shrink-0">
-                <span className="inline-block px-2.5 py-0.5 rounded-full font-bold text-[10px] sm:text-xs bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-200">
-                  {fmt(corps.length)} lignes
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              {sourcesFichiers.map((src) => (
+                <span
+                  key={src}
+                  title={src}
+                  className={`px-2 py-0.5 rounded-md border text-[11px] ${
+                    src === refSource
+                      ? "bg-blue-50 border-blue-300 text-blue-800 font-semibold dark:bg-blue-950/50 dark:border-blue-700 dark:text-blue-200"
+                      : "bg-white border-slate-200 text-slate-700 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  {nettoyerNomAffichage(src)}
+                  {src === refSource && " (référence)"}
                 </span>
-              </div>
+              ))}
             </div>
           )}
-
-          {!estBenchmarkActif && resultatActif && resultatActif.mesures.length > 0 && (
-            <RepartitionsVisuelles mesures={resultatActif.mesures} />
-          )}
-
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
-            {estBenchmarkActif
-              ? syntheseComparativeCards.map((c, i) => (
-                  <div key={i} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 flex flex-col justify-between shadow-xs">
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5 sm:mb-2">
-                        <div className="p-1 sm:p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800">
-                          {c.type === "numerique" && <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600" />}
-                          {c.type === "categorie" && <PieChart className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-600" />}
-                          {c.type === "qualite" && <Scale className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600" />}
-                        </div>
-                        {c.deltaBadge && (
-                          <span className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-full ${c.estHausse ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"}`}>
-                            {c.deltaBadge}
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="font-bold text-[11px] sm:text-xs text-slate-800 dark:text-slate-200 mb-0.5 sm:mb-1 truncate">{c.titre}</h4>
-                      <p className="text-[10px] sm:text-xs text-slate-600 dark:text-slate-400 leading-snug line-clamp-3 sm:line-clamp-none">{c.detail}</p>
-                    </div>
-                  </div>
-                ))
-              : rapportActif
-                  .filter((bloc) => !bloc.texte.includes("Fichier Source"))
-                  // Les répartitions sont dessinées en barres juste au-dessus : inutile de les répéter en phrases
-                  .filter((bloc) => !(bloc.type === "mesure" && (resultatActif?.mesures?.length ?? 0) > 0))
-                  .map((bloc, index) => (
-                    <CarteSyntheseItem key={index} bloc={bloc} index={index} />
-                  ))}
-          </div>
         </div>
-      </Depliant>
-      </BlocSecurise>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {estBenchmarkActif && (
+            <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+              Fichier de référence
+              <select
+                value={refSource}
+                onChange={(e) => setSourceRefChoisie(e.target.value)}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold rounded-lg px-2 py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                {sourcesFichiers.map((src) => (
+                  <option key={src} value={src}>{nettoyerNomAffichage(src)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={() => choisirEtape("rapport")}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-blue-300 hover:text-blue-700 dark:hover:text-blue-300 transition cursor-pointer"
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+            Exporter le rapport
+          </button>
+        </div>
+      </header>
 
-      {/* DÉPLIANT 2 : STATISTIQUES PAR COLONNE (2 COLONNES SUR MOBILE) */}
-      <BlocSecurise nom="Statistiques">
-      <Depliant
-        id="sec-stats"
-        titre={estBenchmarkActif ? `Statistiques par colonne (vs ${nettoyerNomAffichage(refSource)})` : "Statistiques par colonne"}
-        detail={`${noms.length} colonnes profilées`}
+      <div id="debut-etapes" className="scroll-mt-2">
+        <RailEtapes etapes={ETAPES_ANALYSE} actif={etape} onChoisir={choisirEtape} indications={indicationsEtapes} />
+      </div>
+
+      <PanneauEtape
+        etape={ETAPES_ANALYSE[0]}
+        numero={1}
+        actif={etape === ETAPES_ANALYSE[0].id}
+        description="Vérifiez l'état du fichier, puis filtrez, ajoutez des colonnes calculées ou reliez d'autres tables."
+        suivante={ETAPES_ANALYSE[1]}
+        onChoisir={choisirEtape}
       >
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
-          {noms.map((nom) => {
-            const info = resultatActif?.statistiques?.[nom];
-            if (!info) return null;
-            const colIdx = entetes.indexOf(nom);
+            {/* État du jeu de données, en une bande */}
+            <div className={`${carteStyle} grid grid-cols-2 ${estBenchmarkActif ? "lg:grid-cols-4" : "sm:grid-cols-3"} divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800`}>
+              <Indicateur
+                libelle={estBenchmarkActif ? "Lignes au total" : "Lignes"}
+                valeur={fmt(corps.length)}
+                detail={estBenchmarkActif ? `dont ${fmt(corpsParSource.get(refSource)?.length || 0)} dans la référence` : "enregistrements analysés"}
+              />
+              <Indicateur
+                libelle="Colonnes"
+                valeur={String(noms.length)}
+                detail={`${colonnesMesurables.length} mesure${colonnesMesurables.length > 1 ? "s" : ""}, ${Math.max(0, noms.length - colonnesMesurables.length)} autre${noms.length - colonnesMesurables.length > 1 ? "s" : ""}`}
+              />
+              <Indicateur
+                libelle="Remplissage"
+                valeur={`${tauxCompletude} %`}
+                detail={tauxCompletude >= 100 ? "aucune cellule vide" : `${100 - tauxCompletude} % de cellules vides`}
+                ton={tauxCompletude >= 100 ? "bon" : "alerte"}
+              />
+              {estBenchmarkActif && <Indicateur libelle="Fichiers comparés" valeur={String(sourcesFichiers.length)} detail={`référence : ${nettoyerNomAffichage(refSource)}`} />}
+            </div>
+            <BandeauSource />
 
-            if (estBenchmarkActif && colIdx !== -1) {
-              const estNum = info.type === "numerique";
-              const lignesRef = corpsParSource.get(refSource) || [];
-              const valsRef = lignesRef.map((l) => l[colIdx]).filter((v) => !estValeurVide(v));
-              const completudeRef = lignesRef.length ? Math.round((valsRef.length / lignesRef.length) * 100) : 0;
+            <div className="print:hidden">
+              <BlocSecurise nom="Filtres et colonnes calculées"><BarreOutilsDonnees /></BlocSecurise>
+              <BlocSecurise nom="Étapes de préparation"><PanneauRecette /></BlocSecurise>
+            </div>
 
-              if (estNum) {
-                const numsRef = valsRef.map(parseNombre).filter((n): n is number => n !== null);
-                const statsRef = calculerStatsComplet(numsRef);
+            <BlocSecurise nom="Modèle de données"><ModeleDonnees /></BlocSecurise>
 
-                return (
-                  <div key={nom} className={`${carteStyle} p-2.5 sm:p-4 space-y-2 sm:space-y-3`}>
-                    <div className="flex justify-between items-center gap-1 border-b pb-1.5 border-slate-100 dark:border-slate-800">
-                      <span className="font-bold text-xs sm:text-sm truncate text-slate-900 dark:text-slate-100">{nettoyerNomAffichage(nom)}</span>
-                      <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">
-                        Num
+
+            <div className="flex justify-end print:hidden">
+              <BoutonSupprimerDonnees />
+            </div>
+      </PanneauEtape>
+
+      <PanneauEtape
+        etape={ETAPES_ANALYSE[1]}
+        numero={2}
+        actif={etape === ETAPES_ANALYSE[1].id}
+        description="Les chiffres clés et les faits marquants, calculés sur toutes les lignes."
+        precedente={ETAPES_ANALYSE[0]}
+        suivante={ETAPES_ANALYSE[2]}
+        onChoisir={choisirEtape}
+      >
+            {/* 4. DÉPLIANT 1 : SYNTHÈSE EXÉCUTIVE (2 COLONNES SUR MOBILE) */}
+            <BlocSecurise nom="Synthèse">
+            <div id="sec-synthese">
+              <div className="space-y-4">
+                {estBenchmarkActif && (
+                  <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-xs text-blue-950 dark:text-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+                    <div>
+                      <p className="font-bold text-xs sm:text-sm text-blue-900 dark:text-blue-100 flex items-center gap-1.5">
+                        <Scale className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                        Pivot : {nettoyerNomAffichage(refSource)}
+                      </p>
+                      <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Écarts mesurés entre vos {sourcesFichiers.length} fichiers.
+                      </p>
+                    </div>
+                    <div className="text-left sm:text-right shrink-0">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full font-bold text-[10px] sm:text-xs bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-200">
+                        {fmt(corps.length)} lignes
                       </span>
                     </div>
+                  </div>
+                )}
 
-                    <div className="p-2 sm:p-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/30 border border-blue-200/50 dark:border-blue-800/40 text-[10px] sm:text-xs space-y-1">
-                      <div className="flex justify-between font-bold text-blue-900 dark:text-blue-200 pb-1 border-b border-blue-200/40 truncate">
-                        <span>Réf : {nettoyerNomAffichage(refSource)}</span>
-                        <span className="font-mono">{fmt(statsRef.moy)}</span>
-                      </div>
-                      <Ligne l="Médiane" v={fmt(statsRef.med)} />
-                      <Ligne l="Min/Max" v={`${fmt(statsRef.min)}/${fmt(statsRef.max)}`} />
-                      <Ligne l="Somme" v={fmt(statsRef.somme)} />
-                      <Ligne l="Rempli" v={`${completudeRef}%`} />
-                    </div>
+                {!estBenchmarkActif && resultatActif && resultatActif.mesures.length > 0 && (
+                  <RepartitionsVisuelles mesures={resultatActif.mesures} />
+                )}
 
-                    <div className="space-y-1.5 text-[10px] sm:text-xs">
-                      {autresSources.map((src) => {
-                        const lignesSrc = corpsParSource.get(src) || [];
-                        const valsSrc = lignesSrc.map((l) => l[colIdx]).filter((v) => !estValeurVide(v));
-                        const numsSrc = valsSrc.map(parseNombre).filter((n): n is number => n !== null);
-                        const statsSrc = calculerStatsComplet(numsSrc);
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Faits marquants</h3>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 -mt-1">
+                  {estBenchmarkActif
+                    ? syntheseComparativeCards.map((c, i) => (
+                        <div key={i} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 flex flex-col justify-between shadow-xs">
+                          <div>
+                            <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5 sm:mb-2">
+                              <div className="p-1 sm:p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800">
+                                {c.type === "numerique" && <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600 dark:text-blue-400" />}
+                                {c.type === "categorie" && <PieChart className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-600" />}
+                                {c.type === "qualite" && <Scale className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-700" />}
+                              </div>
+                              {c.deltaBadge && (
+                                <span className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-full ${c.estHausse ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"}`}>
+                                  {c.deltaBadge}
+                                </span>
+                              )}
+                            </div>
+                            <h4 className="font-bold text-[11px] sm:text-xs text-slate-800 dark:text-slate-200 mb-0.5 sm:mb-1 truncate">{c.titre}</h4>
+                            <p className="text-[10px] sm:text-xs text-slate-600 dark:text-slate-400 leading-snug line-clamp-3 sm:line-clamp-none">{c.detail}</p>
+                          </div>
+                        </div>
+                      ))
+                    : rapportActif
+                        .filter((bloc) => !bloc.texte.includes("Fichier Source"))
+                        // Les répartitions sont dessinées en barres juste au-dessus : inutile de les répéter en phrases
+                        .filter((bloc) => !(bloc.type === "mesure" && (resultatActif?.mesures?.length ?? 0) > 0))
+                        .map((bloc, index) => (
+                          <CarteSyntheseItem key={index} bloc={bloc} index={index} />
+                        ))}
+                </div>
+              </div>
+            </div>
+            </BlocSecurise>
 
-                        const deltaMoy = statsSrc.moy !== null && statsRef.moy !== null ? arrondir(statsSrc.moy - statsRef.moy) : 0;
-                        const pctMoy = statsRef.moy && statsRef.moy > 0 ? Math.round((deltaMoy / statsRef.moy) * 1000) / 10 : 0;
+      </PanneauEtape>
+
+      <PanneauEtape
+        etape={ETAPES_ANALYSE[2]}
+        numero={3}
+        actif={etape === ETAPES_ANALYSE[2].id}
+        description="Le profil de chaque colonne, les liens entre mesures et les écarts statistiquement démontrés."
+        precedente={ETAPES_ANALYSE[1]}
+        suivante={ETAPES_ANALYSE[3]}
+        onChoisir={choisirEtape}
+      >
+            <div className="space-y-3">
+              {/* DÉPLIANT 2 : STATISTIQUES PAR COLONNE (2 COLONNES SUR MOBILE) */}
+              <BlocSecurise nom="Statistiques">
+              <Depliant
+                id="sec-stats"
+                titre={estBenchmarkActif ? `Statistiques par colonne (vs ${nettoyerNomAffichage(refSource)})` : "Statistiques par colonne"}
+                detail={`${noms.length} colonnes profilées`}
+                parDefautOuvert={true}
+              >
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
+                  {noms.map((nom) => {
+                    const info = resultatActif?.statistiques?.[nom];
+                    if (!info) return null;
+                    const colIdx = entetes.indexOf(nom);
+
+                    if (estBenchmarkActif && colIdx !== -1) {
+                      const estNum = info.type === "numerique";
+                      const lignesRef = corpsParSource.get(refSource) || [];
+                      const valsRef = lignesRef.map((l) => l[colIdx]).filter((v) => !estValeurVide(v));
+                      const completudeRef = lignesRef.length ? Math.round((valsRef.length / lignesRef.length) * 100) : 0;
+
+                      if (estNum) {
+                        const numsRef = valsRef.map(parseNombre).filter((n): n is number => n !== null);
+                        const statsRef = calculerStatsComplet(numsRef);
 
                         return (
-                          <div key={src} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-0.5">
-                            <div className="flex justify-between items-center font-bold text-slate-800 dark:text-slate-200 pb-0.5 border-b border-slate-200/40">
-                              <span className="truncate max-w-[80px] sm:max-w-[120px]">{nettoyerNomAffichage(src)}</span>
-                              <span className={deltaMoy >= 0 ? "text-emerald-600 font-mono text-[10px]" : "text-rose-600 font-mono text-[10px]"}>
-                                {deltaMoy >= 0 ? "+" : ""}{pctMoy}%
+                          <div key={nom} className={`${carteStyle} p-2.5 sm:p-4 space-y-2 sm:space-y-3`}>
+                            <div className="flex justify-between items-center gap-1 border-b pb-1.5 border-slate-100 dark:border-slate-800">
+                              <span className="font-bold text-xs sm:text-sm truncate text-slate-900 dark:text-slate-100">{nettoyerNomAffichage(nom)}</span>
+                              <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">
+                                Num
                               </span>
                             </div>
-                            <Ligne l="Moyenne" v={fmt(statsSrc.moy)} />
-                            <Ligne l="Somme" v={fmt(statsSrc.somme)} />
+
+                            <div className="p-2 sm:p-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/30 border border-blue-200/50 dark:border-blue-800/40 text-[10px] sm:text-xs space-y-1">
+                              <div className="flex justify-between font-bold text-blue-900 dark:text-blue-200 pb-1 border-b border-blue-200/40 truncate">
+                                <span>Réf : {nettoyerNomAffichage(refSource)}</span>
+                                <span className="font-mono">{fmt(statsRef.moy)}</span>
+                              </div>
+                              <Ligne l="Médiane" v={fmt(statsRef.med)} />
+                              <Ligne l="Min/Max" v={`${fmt(statsRef.min)}/${fmt(statsRef.max)}`} />
+                              <Ligne l="Somme" v={fmt(statsRef.somme)} />
+                              <Ligne l="Rempli" v={`${completudeRef}%`} />
+                            </div>
+
+                            <div className="space-y-1.5 text-[10px] sm:text-xs">
+                              {autresSources.map((src) => {
+                                const lignesSrc = corpsParSource.get(src) || [];
+                                const valsSrc = lignesSrc.map((l) => l[colIdx]).filter((v) => !estValeurVide(v));
+                                const numsSrc = valsSrc.map(parseNombre).filter((n): n is number => n !== null);
+                                const statsSrc = calculerStatsComplet(numsSrc);
+
+                                const deltaMoy = statsSrc.moy !== null && statsRef.moy !== null ? arrondir(statsSrc.moy - statsRef.moy) : 0;
+                                const pctMoy = statsRef.moy && statsRef.moy > 0 ? Math.round((deltaMoy / statsRef.moy) * 1000) / 10 : 0;
+
+                                return (
+                                  <div key={src} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-0.5">
+                                    <div className="flex justify-between items-center font-bold text-slate-800 dark:text-slate-200 pb-0.5 border-b border-slate-200/40">
+                                      <span className="truncate max-w-[80px] sm:max-w-[120px]">{nettoyerNomAffichage(src)}</span>
+                                      <span className={deltaMoy >= 0 ? "text-emerald-700 font-mono text-[10px]" : "text-rose-600 font-mono text-[10px]"}>
+                                        {deltaMoy >= 0 ? "+" : ""}{pctMoy}%
+                                      </span>
+                                    </div>
+                                    <Ligne l="Moyenne" v={fmt(statsSrc.moy)} />
+                                    <Ligne l="Somme" v={fmt(statsSrc.somme)} />
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
                         );
-                      })}
-                    </div>
-                  </div>
-                );
-              }
+                      }
 
-              const freqRef: Record<string, number> = {};
-              valsRef.forEach((v) => (freqRef[String(v).trim()] = (freqRef[String(v).trim()] || 0) + 1));
-              const topRef = Object.entries(freqRef).sort((a, b) => b[1] - a[1])[0];
-              const setRef = new Set(valsRef.map((v) => String(v).trim()));
-
-              return (
-                <div key={nom} className={`${carteStyle} p-2.5 sm:p-4 space-y-2 sm:space-y-3`}>
-                  <div className="flex justify-between items-center gap-1 border-b pb-1.5 border-slate-100 dark:border-slate-800">
-                    <span className="font-bold text-xs sm:text-sm truncate text-slate-900 dark:text-slate-100">{nettoyerNomAffichage(nom)}</span>
-                    <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 px-1.5 py-0.5 rounded shrink-0">
-                      Cat
-                    </span>
-                  </div>
-
-                  <div className="p-2 sm:p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/50 dark:border-slate-700/40 text-[10px] sm:text-xs space-y-1">
-                    <div className="flex justify-between font-bold text-slate-900 dark:text-slate-200 pb-1 border-b border-slate-200/40">
-                      <span>Réf : {nettoyerNomAffichage(refSource)}</span>
-                      <span>{setRef.size} cat.</span>
-                    </div>
-                    {topRef && (
-                      <Ligne
-                        l="Dominant"
-                        v={`${topRef[0]} (${Math.round((topRef[1] / (valsRef.length || 1)) * 100)}%)`}
-                        fort
-                      />
-                    )}
-                    <Ligne l="Rempli" v={`${completudeRef}%`} />
-                  </div>
-
-                  <div className="space-y-1.5 text-[10px] sm:text-xs">
-                    {autresSources.map((src) => {
-                      const lignesSrc = corpsParSource.get(src) || [];
-                      const valsSrc = lignesSrc.map((l) => l[colIdx]).filter((v) => !estValeurVide(v));
-                      const freqSrc: Record<string, number> = {};
-                      valsSrc.forEach((v) => (freqSrc[String(v).trim()] = (freqSrc[String(v).trim()] || 0) + 1));
-                      const topSrc = Object.entries(freqSrc).sort((a, b) => b[1] - a[1])[0];
+                      const freqRef: Record<string, number> = {};
+                      valsRef.forEach((v) => (freqRef[String(v).trim()] = (freqRef[String(v).trim()] || 0) + 1));
+                      const topRef = Object.entries(freqRef).sort((a, b) => b[1] - a[1])[0];
+                      const setRef = new Set(valsRef.map((v) => String(v).trim()));
 
                       return (
-                        <div key={src} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-0.5">
-                          <div className="flex justify-between items-center font-bold text-slate-800 dark:text-slate-200 pb-0.5 border-b border-slate-200/40">
-                            <span className="truncate max-w-[80px] sm:max-w-[120px]">{nettoyerNomAffichage(src)}</span>
-                            <span>{new Set(valsSrc.map((v) => String(v).trim())).size} cat.</span>
+                        <div key={nom} className={`${carteStyle} p-2.5 sm:p-4 space-y-2 sm:space-y-3`}>
+                          <div className="flex justify-between items-center gap-1 border-b pb-1.5 border-slate-100 dark:border-slate-800">
+                            <span className="font-bold text-xs sm:text-sm truncate text-slate-900 dark:text-slate-100">{nettoyerNomAffichage(nom)}</span>
+                            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 px-1.5 py-0.5 rounded shrink-0">
+                              Cat
+                            </span>
                           </div>
-                          {topSrc && (
-                            <Ligne
-                              l="Dominant"
-                              v={`${topSrc[0]} (${Math.round((topSrc[1] / (valsSrc.length || 1)) * 100)}%)`}
-                            />
-                          )}
+
+                          <div className="p-2 sm:p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/50 dark:border-slate-700/40 text-[10px] sm:text-xs space-y-1">
+                            <div className="flex justify-between font-bold text-slate-900 dark:text-slate-200 pb-1 border-b border-slate-200/40">
+                              <span>Réf : {nettoyerNomAffichage(refSource)}</span>
+                              <span>{setRef.size} cat.</span>
+                            </div>
+                            {topRef && (
+                              <Ligne
+                                l="Dominant"
+                                v={`${topRef[0]} (${Math.round((topRef[1] / (valsRef.length || 1)) * 100)}%)`}
+                                fort
+                              />
+                            )}
+                            <Ligne l="Rempli" v={`${completudeRef}%`} />
+                          </div>
+
+                          <div className="space-y-1.5 text-[10px] sm:text-xs">
+                            {autresSources.map((src) => {
+                              const lignesSrc = corpsParSource.get(src) || [];
+                              const valsSrc = lignesSrc.map((l) => l[colIdx]).filter((v) => !estValeurVide(v));
+                              const freqSrc: Record<string, number> = {};
+                              valsSrc.forEach((v) => (freqSrc[String(v).trim()] = (freqSrc[String(v).trim()] || 0) + 1));
+                              const topSrc = Object.entries(freqSrc).sort((a, b) => b[1] - a[1])[0];
+
+                              return (
+                                <div key={src} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-0.5">
+                                  <div className="flex justify-between items-center font-bold text-slate-800 dark:text-slate-200 pb-0.5 border-b border-slate-200/40">
+                                    <span className="truncate max-w-[80px] sm:max-w-[120px]">{nettoyerNomAffichage(src)}</span>
+                                    <span>{new Set(valsSrc.map((v) => String(v).trim())).size} cat.</span>
+                                  </div>
+                                  {topSrc && (
+                                    <Ligne
+                                      l="Dominant"
+                                      v={`${topSrc[0]} (${Math.round((topSrc[1] / (valsSrc.length || 1)) * 100)}%)`}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       );
-                    })}
-                  </div>
+                    }
+
+                    return <CarteStatistique key={nom} nom={nom} info={info} />;
+                  })}
                 </div>
-              );
-            }
+              </Depliant>
+              </BlocSecurise>
 
-            return <CarteStatistique key={nom} nom={nom} info={info} />;
-          })}
-        </div>
-      </Depliant>
-      </BlocSecurise>
-
-      {/* DÉPLIANT 3 : CORRÉLATIONS (2 COLONNES SUR MOBILE) */}
-      <BlocSecurise nom="Corrélations">
-      <Depliant
-        id="sec-correlations"
-        titre={estBenchmarkActif ? `Corrélations (${sourcesFichiers.length} fichiers)` : "Corrélations significatives"}
-        detail={estBenchmarkActif ? `${correlationsBenchmark.length} relations` : `${correlationsStandard.length} relations`}
-      >
-        <div className="space-y-4">
-          <p className="text-[11px] sm:text-xs text-slate-500">
-            {estBenchmarkActif
-              ? `Transformation des liens mathématiques par rapport au pivot « ${nettoyerNomAffichage(refSource)} ».`
-              : "Mesure de la force du lien linéaire entre deux variables."}
-          </p>
-
-          <div className="space-y-3">
-            <div className="no-print print:hidden bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h5 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>Synthèse transversale</span>
-                </h5>
-                <p className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5">
-                  Leviers moteurs et vigilances opérationnelles.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={genererSyntheseCorrelationsIA}
-                disabled={chargementCorrIA}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-100 hover:bg-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition cursor-pointer self-start sm:self-auto disabled:opacity-50"
+              {/* DÉPLIANT 3 : CORRÉLATIONS (2 COLONNES SUR MOBILE) */}
+              <BlocSecurise nom="Corrélations">
+              <Depliant
+                id="sec-correlations"
+                titre={estBenchmarkActif ? `Corrélations (${sourcesFichiers.length} fichiers)` : "Corrélations significatives"}
+                detail={estBenchmarkActif ? `${correlationsBenchmark.length} relations` : `${correlationsStandard.length} relations`}
               >
-                {chargementCorrIA ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                    <span>Analyse...</span>
-                  </>
-                ) : syntheseCorrIA ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Actualiser</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Générer</span>
-                  </>
-                )}
-              </button>
-            </div>
+                <div className="space-y-4">
+                  <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+                    {estBenchmarkActif
+                      ? `Transformation des liens mathématiques par rapport au pivot « ${nettoyerNomAffichage(refSource)} ».`
+                      : "Mesure de la force du lien linéaire entre deux variables."}
+                  </p>
 
-            {syntheseCorrIA && (
-              <div className="print-eviter-coupure bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 rounded-xl sm:rounded-2xl shadow-sm space-y-2">
-                <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100 text-xs border-b border-slate-100 dark:border-slate-800 pb-2">
-                  <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-                  <span className="uppercase tracking-wider">Interactions Décisionnelles</span>
-                </div>
-                <div className="text-[11px] sm:text-xs text-slate-700 dark:text-slate-300 pt-1">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_CORR}>
-                    {syntheseCorrIA}
-                  </ReactMarkdown>
-                </div>
-              </div>
-            )}
-
-            {erreurCorrIA && (
-              <p className="no-print print:hidden text-[10px] text-rose-600 font-medium px-2">
-                ⚠ {erreurCorrIA}
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
-            {estBenchmarkActif
-              ? correlationsBenchmark.map((c) => (
-                  <div
-                    key={`${c.colA}|${c.colB}`}
-                    className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-2 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-100 dark:border-slate-800 pb-1.5">
-                        <span className="font-bold text-slate-900 dark:text-slate-100 text-[11px] sm:text-xs truncate">
-                          {nettoyerNomAffichage(c.colA)} <span className="text-blue-500 font-normal">↔</span> {nettoyerNomAffichage(c.colB)}
-                        </span>
-                        <span className="font-mono text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 font-bold border border-blue-200/50 self-start sm:self-auto">
-                          r = {c.rRef ?? "—"}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1.5 pt-1.5">
-                        {c.comparaisons.map((comp) => (
-                          <div
-                            key={comp.source}
-                            className="p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-1"
-                          >
-                            <div className="flex items-center justify-between text-[10px] font-mono">
-                              <span className="text-slate-600 dark:text-slate-300 truncate max-w-[80px] sm:max-w-none">
-                                {nettoyerNomAffichage(comp.source)}
-                              </span>
-                              <span
-                                className={`font-bold px-1 py-0.2 rounded text-[9px] ${
-                                  comp.diff > 0
-                                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40"
-                                    : comp.diff < 0
-                                    ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40"
-                                    : "bg-slate-100 text-slate-500"
-                                }`}
-                              >
-                                {comp.diff > 0 ? `+${comp.diff}` : comp.diff}
-                              </span>
-                            </div>
-
-                            <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-tight line-clamp-2">
-                              {comp.expl.diagnostic}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              : correlationsAffichees.map((c) => {
-                  const explTexte = expliquerCorrelationSimple(nettoyerNomAffichage(c.colonneA), nettoyerNomAffichage(c.colonneB), c.coefficient);
-                  return (
-                    <div
-                      key={`${c.colonneA}|${c.colonneB}`}
-                      className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-1.5 sm:space-y-2 flex flex-col justify-between"
-                    >
+                  <div className="space-y-3">
+                    <div className="no-print print:hidden bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-100 dark:border-slate-800 pb-1.5">
-                          <span className="font-bold text-slate-900 dark:text-slate-100 text-[11px] sm:text-xs truncate">
-                            {nettoyerNomAffichage(c.colonneA)} <span className="text-blue-500 font-normal">↔</span> {nettoyerNomAffichage(c.colonneB)}
-                          </span>
-                          <span className="font-mono font-bold bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 rounded text-[10px] sm:text-xs border border-slate-200/60 dark:border-slate-700 self-start sm:self-auto shrink-0">
-                            r = {c.coefficient}
-                          </span>
-                        </div>
+                        <h5 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                          <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                          <span>Synthèse transversale</span>
+                        </h5>
+                        <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          Leviers moteurs et vigilances opérationnelles.
+                        </p>
+                      </div>
 
-                        <JaugeCorrelation r={c.coefficient} />
-
-                        {"pValeur" in c && typeof c.pValeur === "number" && (
-                          <p className={`text-[9px] sm:text-[10px] font-mono pt-1 ${c.significative ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"}`}>
-                            {formaterP(c.pValeur)} · {c.significative ? "significative" : "non significative (peut venir du hasard)"}
-                          </p>
+                      <button
+                        type="button"
+                        onClick={genererSyntheseCorrelationsIA}
+                        disabled={chargementCorrIA}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-100 hover:bg-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition cursor-pointer self-start sm:self-auto disabled:opacity-50"
+                      >
+                        {chargementCorrIA ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 dark:text-blue-400" />
+                            <span>Analyse...</span>
+                          </>
+                        ) : syntheseCorrIA ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Actualiser</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                            <span>Générer</span>
+                          </>
                         )}
+                      </button>
+                    </div>
 
-                        <div className="text-[10px] sm:text-[11px] flex items-start gap-1 pt-1">
-                          <Lightbulb className="w-3 h-3 text-blue-600 shrink-0 mt-0.5" />
-                          <p className="text-slate-600 dark:text-slate-400 leading-snug line-clamp-3 sm:line-clamp-none">
-                            {explTexte}
-                          </p>
+                    {syntheseCorrIA && (
+                      <div className="print-eviter-coupure bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 rounded-xl sm:rounded-2xl shadow-sm space-y-2">
+                        <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100 text-xs border-b border-slate-100 dark:border-slate-800 pb-2">
+                          <span className="w-2 h-2 rounded-full bg-blue-600"></span>
+                          <span className="uppercase tracking-wider">Interactions Décisionnelles</span>
+                        </div>
+                        <div className="text-[11px] sm:text-xs text-slate-700 dark:text-slate-300 pt-1">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_CORR}>
+                            {syntheseCorrIA}
+                          </ReactMarkdown>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
-          </div>
-          {!estBenchmarkActif && correlationsStandard.length > correlationsAffichees.length && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {correlationsStandard.length - correlationsAffichees.length} autre(s) paire(s) sans liaison notable (|r| &lt; 0,3) ne sont pas affichées.
-            </p>
-          )}
-        </div>
-      </Depliant>
-      </BlocSecurise>
+                    )}
 
-      {/* DÉPLIANT 4 : TESTS STATISTIQUES */}
-      <BlocSecurise nom="Tests statistiques">
-      <Depliant
-        id="sec-tests"
-        titre="Tests statistiques"
-        detail={(() => {
-          const t = resultatActif?.tests ?? [];
-          const n = t.filter((x) => x.significatif && !x.prudences.includes("redondant")).length;
-          return t.length ? `${n} résultat(s) démontré(s) sur ${t.length} test(s)` : "Aucun test applicable";
-        })()}
+                    {erreurCorrIA && (
+                      <p className="no-print print:hidden text-[10px] text-rose-600 font-medium px-2">
+                        ⚠ {erreurCorrIA}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
+                    {estBenchmarkActif
+                      ? correlationsBenchmark.map((c) => (
+                          <div
+                            key={`${c.colA}|${c.colB}`}
+                            className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-2 flex flex-col justify-between"
+                          >
+                            <div>
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                                <span className="font-bold text-slate-900 dark:text-slate-100 text-[11px] sm:text-xs truncate">
+                                  {nettoyerNomAffichage(c.colA)} <span className="text-blue-500 font-normal">↔</span> {nettoyerNomAffichage(c.colB)}
+                                </span>
+                                <span className="font-mono text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 font-bold border border-blue-200/50 self-start sm:self-auto">
+                                  r = {c.rRef ?? "—"}
+                                </span>
+                              </div>
+
+                              <div className="space-y-1.5 pt-1.5">
+                                {c.comparaisons.map((comp) => (
+                                  <div
+                                    key={comp.source}
+                                    className="p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-1"
+                                  >
+                                    <div className="flex items-center justify-between text-[10px] font-mono">
+                                      <span className="text-slate-600 dark:text-slate-300 truncate max-w-[80px] sm:max-w-none">
+                                        {nettoyerNomAffichage(comp.source)}
+                                      </span>
+                                      <span
+                                        className={`font-bold px-1 py-0.2 rounded text-[9px] ${
+                                          comp.diff > 0
+                                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40"
+                                            : comp.diff < 0
+                                            ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40"
+                                            : "bg-slate-100 text-slate-500 dark:text-slate-400"
+                                        }`}
+                                      >
+                                        {comp.diff > 0 ? `+${comp.diff}` : comp.diff}
+                                      </span>
+                                    </div>
+
+                                    <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-tight line-clamp-2">
+                                      {comp.expl.diagnostic}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                      : correlationsAffichees.map((c) => {
+                          const explTexte = expliquerCorrelationSimple(nettoyerNomAffichage(c.colonneA), nettoyerNomAffichage(c.colonneB), c.coefficient);
+                          return (
+                            <div
+                              key={`${c.colonneA}|${c.colonneB}`}
+                              className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-1.5 sm:space-y-2 flex flex-col justify-between"
+                            >
+                              <div>
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                                  <span className="font-bold text-slate-900 dark:text-slate-100 text-[11px] sm:text-xs truncate">
+                                    {nettoyerNomAffichage(c.colonneA)} <span className="text-blue-500 font-normal">↔</span> {nettoyerNomAffichage(c.colonneB)}
+                                  </span>
+                                  <span className="font-mono font-bold bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 rounded text-[10px] sm:text-xs border border-slate-200/60 dark:border-slate-700 self-start sm:self-auto shrink-0">
+                                    r = {c.coefficient}
+                                  </span>
+                                </div>
+
+                                <JaugeCorrelation r={c.coefficient} />
+
+                                {"pValeur" in c && typeof c.pValeur === "number" && (
+                                  <p className={`text-[9px] sm:text-[10px] font-mono pt-1 ${c.significative ? "text-emerald-700 dark:text-emerald-400" : "text-slate-500 dark:text-slate-400"}`}>
+                                    {formaterP(c.pValeur)} · {c.significative ? "significative" : "non significative (peut venir du hasard)"}
+                                  </p>
+                                )}
+
+                                <div className="text-[10px] sm:text-[11px] flex items-start gap-1 pt-1">
+                                  <Lightbulb className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                                  <p className="text-slate-600 dark:text-slate-400 leading-snug line-clamp-3 sm:line-clamp-none">
+                                    {explTexte}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                  </div>
+                  {!estBenchmarkActif && correlationsStandard.length > correlationsAffichees.length && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {correlationsStandard.length - correlationsAffichees.length} autre(s) paire(s) sans liaison notable (|r| &lt; 0,3) ne sont pas affichées.
+                    </p>
+                  )}
+                </div>
+              </Depliant>
+              </BlocSecurise>
+
+              {/* DÉPLIANT 4 : TESTS STATISTIQUES */}
+              <BlocSecurise nom="Tests statistiques">
+              <Depliant
+                id="sec-tests"
+                titre="Tests statistiques"
+                detail={(() => {
+                  const t = resultatActif?.tests ?? [];
+                  const n = t.filter((x) => x.significatif && !x.prudences.includes("redondant")).length;
+                  return t.length ? `${n} résultat(s) démontré(s) sur ${t.length} test(s)` : "Aucun test applicable";
+                })()}
+              >
+                <TestsStatistiques tests={resultatActif?.tests ?? []} />
+              </Depliant>
+              </BlocSecurise>
+
+            </div>
+      </PanneauEtape>
+
+      <PanneauEtape
+        etape={ETAPES_ANALYSE[3]}
+        numero={4}
+        actif={etape === ETAPES_ANALYSE[3].id}
+        description="Les graphiques recommandés pour vos données, vos graphiques personnalisés et la carte."
+        precedente={ETAPES_ANALYSE[2]}
+        suivante={ETAPES_ANALYSE[4]}
+        onChoisir={choisirEtape}
       >
-        <TestsStatistiques tests={resultatActif?.tests ?? []} />
-      </Depliant>
-      </BlocSecurise>
+            <div id="sec-graphiques">
+              <BlocSecurise nom="Graphiques"><GraphiqueGenerateur key={`g-${nomFichier}`} entetes={entetes} corps={corps} onEpingler={epinglerGraphique} /></BlocSecurise>
+            </div>
+            {/* La carte se charge à la première visite de l'étape : Leaflet se dessine mal dans un bloc masqué */}
+            <div id="sec-carte">
+              {(carteDemandee || etape === "graphiques") && (
+                <BlocSecurise nom="Carte"><CarteGeographique key={`c-${nomFichier}`} entetes={entetes} corps={corps} /></BlocSecurise>
+              )}
+            </div>
+      </PanneauEtape>
 
-      {/* DÉPLIANT 5 : ANALYSES MÉTIER */}
-      {resultatActif && (
-        <BlocSecurise nom="Analyses métier">
-        <Depliant id="sec-metier" titre="Analyses métier" detail="Pareto / ABC · évolution · segments clients · fidélité">
-          <AnalysesMetier
-            entetes={entetes}
-            corps={corps}
-            statistiques={resultatActif.statistiques}
-            mesures={(resultatActif.mesures ?? []).map((m) => m.colonne)}
-          />
-        </Depliant>
-        </BlocSecurise>
-      )}
+      <PanneauEtape
+        etape={ETAPES_ANALYSE[4]}
+        numero={5}
+        actif={etape === ETAPES_ANALYSE[4].id}
+        description="Projections dans le temps, analyses métier et tableau croisé dynamique."
+        precedente={ETAPES_ANALYSE[3]}
+        suivante={ETAPES_ANALYSE[5]}
+        onChoisir={choisirEtape}
+      >
+            <div id="sec-previsions">
+              <BlocSecurise nom="Prévisions"><ModulePrevisions entetes={entetes} corps={corps} /></BlocSecurise>
+            </div>
+            {resultatActif && (
+              <BlocSecurise nom="Analyses métier">
+              <Depliant id="sec-metier" titre="Analyses métier" detail="Pareto / ABC · évolution · segments clients · fidélité">
+                <AnalysesMetier
+                  entetes={entetes}
+                  corps={corps}
+                  statistiques={resultatActif.statistiques}
+                  mesures={(resultatActif.mesures ?? []).map((m) => m.colonne)}
+                />
+              </Depliant>
+              </BlocSecurise>
+            )}
 
-      {/* 5. MODULES D'EXPLORATION VISUELLE & TABLEAUX */}
-      <section className="space-y-8">
-        <div id="sec-previsions" className="scroll-mt-24">
-          <BlocSecurise nom="Prévisions"><ModulePrevisions entetes={entetes} corps={corps} /></BlocSecurise>
-        </div>
-        <div id="sec-graphiques" className="scroll-mt-24">
-          <BlocSecurise nom="Graphiques"><GraphiqueGenerateur key={`g-${nomFichier}`} entetes={entetes} corps={corps} onEpingler={epinglerGraphique} /></BlocSecurise>
-        </div>
-        <div id="sec-carte" className="scroll-mt-24">
-          <BlocSecurise nom="Carte"><CarteGeographique key={`c-${nomFichier}`} entetes={entetes} corps={corps} /></BlocSecurise>
-        </div>
-        <div id="sec-tdc" className="scroll-mt-24">
-          <BlocSecurise nom="Tableau croisé"><TableauCroiseDynamique key={`t-${nomFichier}`} entetes={entetes} corps={corps} /></BlocSecurise>
-        </div>
-      </section>
+            <div id="sec-tdc">
+              <BlocSecurise nom="Tableau croisé"><TableauCroiseDynamique key={`t-${nomFichier}`} entetes={entetes} corps={corps} /></BlocSecurise>
+            </div>
+      </PanneauEtape>
+
+      <PanneauEtape
+        etape={ETAPES_ANALYSE[5]}
+        numero={6}
+        actif={etape === ETAPES_ANALYSE[5].id}
+        description="Récupérez votre analyse dans le format qui vous convient."
+        imprimer={false}
+        precedente={ETAPES_ANALYSE[4]}
+        onChoisir={choisirEtape}
+      >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <ChoixExport
+                icone={<Presentation className="w-5 h-5 text-blue-600 dark:text-blue-400" />}
+                titre="Présentation PowerPoint"
+                description={`La synthèse et ${graphiquesPourPptx.length} graphique${graphiquesPourPptx.length > 1 ? "s" : ""}, une diapositive par graphique. Choisissez-les à l'étape 4 avec « Dans le PPTX ».`}
+                action={exportPptxEnCours ? "Création de la présentation…" : "Télécharger le PowerPoint"}
+                enCours={exportPptxEnCours}
+                onClick={telechargerPowerPoint}
+                principal
+              />
+              <ChoixExport
+                icone={<FileText className="w-5 h-5 text-sky-600 dark:text-sky-400" />}
+                titre="Rapport Word"
+                description="Le rapport rédigé : synthèse, statistiques et graphiques, modifiable dans Word."
+                action={exportWordEnCours ? "Rédaction du rapport…" : "Télécharger le rapport Word"}
+                enCours={exportWordEnCours}
+                onClick={telechargerWord}
+              />
+              <ChoixExport
+                icone={<FileSpreadsheet className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />}
+                titre="Classeur Excel"
+                description="Vos données préparées (filtres et colonnes calculées appliqués), prêtes à réutiliser."
+                action={exportExcelEnCours ? "Export en cours…" : "Télécharger le classeur Excel"}
+                enCours={exportExcelEnCours}
+                onClick={telechargerExcelPropre}
+              />
+              <ChoixExport
+                icone={<Printer className="w-5 h-5 text-slate-600 dark:text-slate-300" />}
+                titre="Document PDF"
+                description="Toutes les étapes de l'analyse sur une page imprimable, à enregistrer en PDF."
+                action="Imprimer ou enregistrer en PDF"
+                onClick={imprimerRapport}
+              />
+            </div>
+      </PanneauEtape>
     </div>
   );
 }
@@ -1678,24 +1588,22 @@ function RepartitionsVisuelles({
   return (
     <div className="space-y-3 sm:space-y-4">
       {avecTotal.length > 0 && (
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
+        <div className={`${carteStyle} flex flex-wrap divide-x divide-slate-100 dark:divide-slate-800`}>
           {avecTotal.map((m) => (
-            <div
-              key={m.colonne}
-              className="rounded-xl sm:rounded-2xl p-3 sm:p-4 bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-sm"
-            >
-              <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-blue-100 truncate">
-                {nettoyerNomAffichage(m.colonne)}
+            <div key={m.colonne} className="flex-1 min-w-[9rem] px-4 py-3 sm:px-5">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+                {nettoyerNomAffichage(m.colonne)}, au total
               </p>
-              <p className="text-xl sm:text-2xl font-black tabular-nums leading-tight mt-0.5">{nombre(m.totalGlobal as number)}</p>
-              <p className="text-[10px] text-blue-100">au total</p>
+              <p className="text-xl sm:text-2xl font-bold tabular-nums text-blue-700 dark:text-blue-300 leading-tight">
+                {nombre(m.totalGlobal as number)}
+              </p>
             </div>
           ))}
         </div>
       )}
 
       {cartes.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-4">
+        <div className="grid gap-2.5 sm:gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))]">
           {cartes.map(({ m, r }) => {
             const max = Math.max(...r.lignes.map((l) => Math.abs(l.total)), 0) || 1;
             return (
@@ -1704,11 +1612,11 @@ function RepartitionsVisuelles({
                 className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs"
               >
                 <div className="flex items-baseline justify-between gap-2 mb-2.5">
-                  <h4 className="font-bold text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-snug">
+                  <h2 className="font-bold text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-snug">
                     {nettoyerNomAffichage(m.colonne)}
                     <span className="font-medium text-slate-500 dark:text-slate-400"> par {nettoyerNomAffichage(r.dimension)}</span>
-                  </h4>
-                  <span className="text-[10px] text-slate-400 shrink-0">{m.operation === "somme" ? "total" : "moyenne"}</span>
+                  </h2>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">{m.operation === "somme" ? "total" : "moyenne"}</span>
                 </div>
                 <ul className="space-y-2">
                   {r.lignes.map((l) => (
@@ -1718,7 +1626,7 @@ function RepartitionsVisuelles({
                         <span className="shrink-0 tabular-nums font-semibold text-slate-900 dark:text-white">
                           {nombre(l.total)}
                           {l.part !== null && (
-                            <span className="ml-1.5 font-medium text-slate-400">{nombre(l.part)} %</span>
+                            <span className="ml-1.5 font-medium text-slate-500 dark:text-slate-400">{nombre(l.part)} %</span>
                           )}
                         </span>
                       </div>
@@ -1732,7 +1640,7 @@ function RepartitionsVisuelles({
                   ))}
                 </ul>
                 {r.nbCategories > r.lignes.length && (
-                  <p className="mt-2.5 text-[10px] text-slate-400">
+                  <p className="mt-2.5 text-[10px] text-slate-500 dark:text-slate-400">
                     {r.lignes.length} premiers sur {r.nbCategories}
                   </p>
                 )}
@@ -1757,68 +1665,130 @@ function CarteSyntheseItem({ bloc }: { bloc: { type: string; texte: string }; in
     else titre = "Constat analytique";
   }
 
-  let icone = <TrendingUp className="w-3.5 h-3.5 text-blue-600" />;
+  let icone = <TrendingUp className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />;
   let badgeTexte = "Indicateur";
-  let badgeCouleur = "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300";
 
   if (bloc.type === "categorie") {
     icone = <PieChart className="w-3.5 h-3.5 text-slate-600" />;
     badgeTexte = "Catégorie";
-    badgeCouleur = "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
   } else if (bloc.type === "numerique") {
-    icone = <BarChart3 className="w-3.5 h-3.5 text-blue-600" />;
+    icone = <BarChart3 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />;
     badgeTexte = "Chiffres";
-    badgeCouleur = "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300";
   } else if (bloc.type === "intro") {
     icone = <Database className="w-3.5 h-3.5 text-slate-600" />;
     badgeTexte = "Périmètre";
-    badgeCouleur = "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
   } else if (bloc.type === "qualite") {
     // L'alerte n'apparaît que s'il manque réellement des valeurs
     const complet = /^(aucune|no) /i.test(contenu);
-    icone = complet ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />;
+    icone = complet ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" /> : <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />;
     badgeTexte = "Qualité";
-    badgeCouleur = complet
-      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-      : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300";
   } else if (bloc.type === "correlation") {
-    icone = <Link2 className="w-3.5 h-3.5 text-blue-600" />;
+    icone = <Link2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />;
     badgeTexte = "Relation";
   } else if (bloc.type === "test") {
-    icone = <FlaskConical className="w-3.5 h-3.5 text-emerald-600" />;
+    icone = <FlaskConical className="w-3.5 h-3.5 text-emerald-700" />;
     badgeTexte = "Test";
-    badgeCouleur = "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300";
   }
 
   const partiesTexte = contenu.split(/(\d+(?:[.,]\d+)?\s*%)/g);
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 flex flex-col justify-between shadow-xs hover:shadow transition-shadow">
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
-          <div className="p-1 rounded bg-slate-50 dark:bg-slate-800">{icone}</div>
-          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${badgeCouleur}`}>
-            {badgeTexte}
-          </span>
-        </div>
-        <h4 className="font-bold text-[11px] sm:text-xs text-slate-800 dark:text-slate-200 mb-1 leading-snug line-clamp-2">
-          {titre}
-        </h4>
-        <p className="text-[10px] sm:text-xs text-slate-600 dark:text-slate-400 leading-snug line-clamp-3 sm:line-clamp-none">
+    <div className="flex gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-50 dark:bg-slate-800" title={badgeTexte} aria-hidden="true">
+        {icone}
+      </span>
+      <div className="min-w-0">
+        <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">{titre}</h4>
+        <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
           {partiesTexte.map((morceau, i) =>
             /(\d+(?:[.,]\d+)?\s*%)/.test(morceau) ? (
-              <span
-                key={i}
-                className="inline-block px-1 py-0.2 mx-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 font-bold text-[10px]"
-              >
+              <strong key={i} className="font-semibold text-blue-700 dark:text-blue-300">
                 {morceau}
-              </span>
+              </strong>
             ) : (
               morceau
             )
           )}
         </p>
       </div>
+    </div>
+  );
+}
+
+const EVENEMENT_ETAPE = "datenza:etape";
+function abonnerEtape(rappel: () => void) {
+  window.addEventListener("hashchange", rappel);
+  window.addEventListener(EVENEMENT_ETAPE, rappel);
+  return () => {
+    window.removeEventListener("hashchange", rappel);
+    window.removeEventListener(EVENEMENT_ETAPE, rappel);
+  };
+}
+function lireEtape(): string {
+  const id = window.location.hash.slice(1);
+  return ETAPES_ANALYSE.some((e) => e.id === id) ? id : ETAPES_ANALYSE[0].id;
+}
+
+/** Une case de la bande d'état du fichier : libellé, valeur, précision. */
+function Indicateur({ libelle, valeur, detail, ton }: { libelle: string; valeur: string; detail: string; ton?: "bon" | "alerte" }) {
+  return (
+    <div className="px-4 py-3 sm:px-5 sm:py-4 min-w-0">
+      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{libelle}</p>
+      <p className="text-xl sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white leading-tight">{valeur}</p>
+      <p
+        className={`text-[11px] truncate ${
+          ton === "bon" ? "text-emerald-700 dark:text-emerald-400" : ton === "alerte" ? "text-amber-700 dark:text-amber-400" : "text-slate-500 dark:text-slate-400"
+        }`}
+      >
+        {detail}
+      </p>
+    </div>
+  );
+}
+
+/** Un format d'export : ce qu'il contient et le bouton pour l'obtenir. */
+function ChoixExport({
+  icone,
+  titre,
+  description,
+  action,
+  onClick,
+  enCours = false,
+  principal = false,
+}: {
+  icone: ReactNode;
+  titre: string;
+  description: string;
+  action: string;
+  onClick: () => void;
+  enCours?: boolean;
+  principal?: boolean;
+}) {
+  return (
+    <div className={`${carteStyle} p-4 sm:p-5 flex flex-col gap-3 ${principal ? "ring-1 ring-blue-200 dark:ring-blue-900" : ""}`}>
+      <div className="flex items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-50 dark:bg-slate-800" aria-hidden="true">
+          {icone}
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{titre}</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{description}</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={enCours}
+        aria-busy={enCours}
+        className={`mt-auto inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-wait ${
+          principal
+            ? "bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
+            : "border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-blue-300 hover:text-blue-700 dark:hover:text-blue-300"
+        }`}
+      >
+        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+        {action}
+      </button>
     </div>
   );
 }
@@ -1838,15 +1808,15 @@ function Depliant({
 }) {
   return (
     <details id={id} className={`group ${carteStyle} scroll-mt-24`} open={parDefautOuvert}>
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 sm:px-5 py-3 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 [&::-webkit-details-marker]:hidden">
         <span className="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-3">
-          <span className="text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white leading-tight">
+          <span className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white leading-tight">
             {titre}
           </span>
-          <span className="text-[10px] sm:text-xs text-slate-400 font-medium">{detail}</span>
+          <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">{detail}</span>
         </span>
         <ChevronDown
-          className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-slate-400 transition-transform group-open:rotate-180 print:hidden"
+          className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-slate-500 dark:text-slate-400 transition-transform group-open:rotate-180 print:hidden"
           aria-hidden
         />
       </summary>
@@ -1896,11 +1866,11 @@ function CarteStatistique({
       <>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-slate-400">Moyenne</p>
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Moyenne</p>
             <p className="text-sm sm:text-base font-black tabular-nums text-slate-900 dark:text-white leading-tight">{nombre(n.moyenne)}</p>
           </div>
           <div>
-            <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-slate-400">Médiane</p>
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Médiane</p>
             <p className="text-sm sm:text-base font-black tabular-nums text-slate-900 dark:text-white leading-tight">{nombre(n.mediane)}</p>
           </div>
         </div>
@@ -1922,7 +1892,7 @@ function CarteStatistique({
           </div>
         )}
         {n.atypiques > 0 && (
-          <p className="text-[10px] sm:text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+          <p className="text-[10px] sm:text-[11px] font-semibold text-amber-700 dark:text-amber-400">
             {n.atypiques} valeur{n.atypiques > 1 ? "s" : ""} très éloignée{n.atypiques > 1 ? "s" : ""} des autres
           </p>
         )}
@@ -1937,7 +1907,7 @@ function CarteStatistique({
         </p>
       ) : (
         <>
-          <p className="text-[10px] text-slate-400">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400">
             {nombre(c.nbCategoriesDistinctes)} valeurs différentes
           </p>
           <ul className="space-y-1.5">
@@ -1946,7 +1916,7 @@ function CarteStatistique({
                 <div className="flex justify-between gap-2 text-[10px] sm:text-xs">
                   <span className="truncate text-slate-700 dark:text-slate-300" title={t.valeur}>{t.valeur}</span>
                   <span className="shrink-0 tabular-nums font-semibold text-slate-900 dark:text-white">
-                    {nombre(t.effectif)} <span className="font-medium text-slate-400">{nombre(t.pourcentage)} %</span>
+                    {nombre(t.effectif)} <span className="font-medium text-slate-500 dark:text-slate-400">{nombre(t.pourcentage)} %</span>
                   </span>
                 </div>
                 <div className="mt-0.5 h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -1978,7 +1948,7 @@ function CarteStatistique({
         </div>
         <div className="flex justify-between text-[10px] sm:text-xs tabular-nums">
           <span className="text-emerald-700 dark:text-emerald-400 font-semibold">Oui {nombre(b.vrai)}</span>
-          <span className="text-slate-500">Non {nombre(b.faux)}</span>
+          <span className="text-slate-500 dark:text-slate-400">Non {nombre(b.faux)}</span>
         </div>
       </>
     );
@@ -2006,7 +1976,7 @@ function CarteStatistique({
         <div className="h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
           <div className={`h-full rounded-full ${rempli >= 100 ? "bg-emerald-500" : rempli >= 80 ? "bg-amber-400" : "bg-rose-500"}`} style={{ width: `${rempli}%` }} />
         </div>
-        <p className="text-[9px] sm:text-[10px] text-slate-400 mt-1">
+        <p className="text-[9px] sm:text-[10px] text-slate-500 dark:text-slate-400 mt-1">
           {rempli >= 100 ? "Entièrement remplie" : `${nombre(info.nbVides)} cellule${info.nbVides > 1 ? "s" : ""} vide${info.nbVides > 1 ? "s" : ""} (${nombre(100 - rempli)} %)`}
         </p>
       </div>
@@ -2027,7 +1997,7 @@ function JaugeCorrelation({ r }: { r: number }) {
         />
         <div className="absolute -top-0.5 left-1/2 h-2.5 w-px bg-slate-400" />
       </div>
-      <div className="flex justify-between text-[9px] text-slate-400 mt-1">
+      <div className="flex justify-between text-[9px] text-slate-500 dark:text-slate-400 mt-1">
         <span>−1 inverse</span>
         <span className={`font-semibold ${r >= 0 ? "text-blue-700 dark:text-blue-400" : "text-rose-600 dark:text-rose-400"}`}>
           {force}, {r >= 0 ? "dans le même sens" : "en sens inverse"}
