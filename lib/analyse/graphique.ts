@@ -446,6 +446,8 @@ export interface GraphiqueRecommande {
   limite: number;
   horizontal: boolean;
   empile: boolean;
+  /** Une courbe par valeur de cette colonne (ex. l'évolution du montant pour chaque canal). */
+  legende?: string;
 }
 
 export interface ColonnesClassees {
@@ -567,6 +569,16 @@ export function recommanderGraphiques(
       titre: `${composantes.map(nomLisible).join(", ")} par ${nomLisible(axeCompare)}`,
       type: axeCompare === temps ? "Courbe" : "Barres",
       x: axeCompare, mesures: composantes, agregation: "Somme", limite: axeCompare === temps ? 60 : 8, horizontal: false, empile: false,
+    });
+  }
+
+  // Évolution détaillée : une courbe par valeur de la dimension synthétique (6 au plus), pour voir qui tire la tendance
+  if (recos.length < 4 && temps && synthetique && synthetique.nb <= 6) {
+    recos.push({
+      cle: `temps-${principale}-${synthetique.nom}`,
+      titre: `Évolution : ${lib(principale)} par ${nomLisible(synthetique.nom)}`,
+      type: "Courbe",
+      x: temps, mesures: [principale], legende: synthetique.nom, agregation: agg(principale), limite: 120, horizontal: false, empile: false,
     });
   }
 

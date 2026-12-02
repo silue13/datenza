@@ -17,6 +17,8 @@ import {
   BarChart3,
   FileText,
   ChevronDown,
+  LayoutGrid,
+  Rows3,
 } from "lucide-react";
 import BoutonImage from "./BoutonImage";
 import BlocInterpretation from "./BlocInterpretation";
@@ -320,6 +322,9 @@ function creerOptionsChart<T extends TypeCartesienOuCirculaire>(g: GraphiqueEpin
   const total = valeurs.reduce<number>((s, v) => s + Math.abs(v ?? 0), 0);
   const pourcent = (v: number) => `${formaterComplet(Math.round((1000 * Math.abs(v)) / total) / 10)} %`;
   const encres = themeSombreActif() ? ENCRES_SOMBRE : ENCRES_CLAIR;
+  const toutesValeurs = (g.datasets || []).flatMap((d) => (d.data as (number | null)[]).filter((x): x is number => typeof x === "number"));
+  const minDonnees = toutesValeurs.length ? Math.min(...toutesValeurs) : 0;
+  const maxDonnees = toutesValeurs.length ? Math.max(...toutesValeurs) : 0;
   const enLigne = g.type === "Courbe" || g.type === "Aires";
   // Courbe : seules la dernière valeur et la plus haute sont écrites (une valeur sur chaque point serait illisible)
   const indexMax = valeurs.reduce<number>((m, v, i) => (v !== null && (valeurs[m] === null || v > (valeurs[m] ?? -Infinity)) ? i : m), 0);
@@ -422,7 +427,8 @@ function creerOptionsChart<T extends TypeCartesienOuCirculaire>(g: GraphiqueEpin
   const titreAxe = (texte?: string) => ({ display: !!texte, text: texte ?? "", color: encres.texteSecondaire, font: { size: 11, weight: 500 as const } });
   const axeValeurs = {
     title: titreAxe(g.axes?.y),
-    beginAtZero: g.type !== "Courbe" || empile,
+    // Courbe : départ à zéro quand les valeurs sont positives et pas trop resserrées (sinon l'axe descendrait sous zéro)
+    beginAtZero: g.type !== "Courbe" || empile || (minDonnees >= 0 && minDonnees <= maxDonnees / 2),
     stacked: empile,
     grid: { color: encres.grille, lineWidth: 1, drawTicks: false },
     border: { display: false },
@@ -741,6 +747,30 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
       );
       for (const r of recos) {
         const lignes = r.type === "Courbe" || r.type === "Aires";
+        // Une courbe par catégorie (ex. le montant de chaque canal dans le temps)
+        if (r.legende && r.mesures.length === 1) {
+          const v = calculerSeriesVentilees(entetes, corps, r.x, r.legende, r.mesures[0], { agregation: r.agregation, limite: r.limite, limiteSeries: 6 });
+          if (v.axe.length < 2 || v.series.length < 2) continue;
+          resultats.push({
+            id: `reco-${r.cle}`,
+            titre: r.titre,
+            type: r.type,
+            labels: v.axe.map((a) => (v.granularite && a.cle !== undefined ? libellePeriode(a.label) : a.label)),
+            filtresClic: v.axe.map((a) => filtrePourPoint(r.x, a.cle, v.granularite)),
+            // Même ordre que l'anneau et les classements (valeur décroissante, « Autres » en dernier) : chaque catégorie garde sa couleur
+            datasets: [...v.series]
+              .sort((a, b) => {
+                const autre = (n: string) => (/^Autres \(\d+\)$/.test(n) ? 1 : 0);
+                const total = (d: (number | null)[]) => d.reduce<number>((t, x) => t + (x ?? 0), 0);
+                return autre(a.nom) - autre(b.nom) || total(b.donnees) - total(a.donnees);
+              })
+              .map((serie, i) => {
+              const couleur = /^Autres \(\d+\)$/.test(serie.nom) ? COULEUR_AUTRES : couleurSerie(i);
+              return { label: serie.nom, data: serie.donnees, backgroundColor: couleur, borderColor: couleur, borderWidth: 2, fill: false, pointRadius: v.axe.length > 24 ? 0 : 3 };
+            }),
+          });
+          continue;
+        }
         if (r.mesures.length <= 1) {
           const m = r.mesures[0] ?? null;
           const serie = calculerSerie(entetes, corps, r.x, m, { agregation: r.agregation, limite: r.limite });
@@ -1128,6 +1158,23 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
     else ajouterFiltre(f);
   }
 
+  // Affichage des graphiques recommandés : tableau de bord compact (par défaut) ou détaillé ; choix gardé sur cet appareil
+  const [vueTableauDeBord, setVueTableauDeBord] = useState<boolean>(() => {
+    try {
+      return typeof window === "undefined" || window.localStorage.getItem("datenza-vue-graphiques") !== "detail";
+    } catch {
+      return true;
+    }
+  });
+  const changerVue = (tableau: boolean) => {
+    setVueTableauDeBord(tableau);
+    try {
+      window.localStorage.setItem("datenza-vue-graphiques", tableau ? "tableau" : "detail");
+    } catch {
+      /* stockage indisponible : le choix vaut pour cette visite */
+    }
+  };
+
   // Indicateurs clés : recalculés sur les données filtrées. Avec une colonne de dates, chaque carte montre aussi
   // la tendance (12 dernières périodes) et l'écart entre la dernière période et la précédente, en les nommant.
   const indicateurs = useMemo(() => {
@@ -1255,41 +1302,71 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
       {/* SECTION DES GRAPHIQUES RECOMMANDÉS (Prend tout l'espace requis) */}
       {graphiquesRecommandes.length > 0 && (
         <section className="space-y-4">
-          <div className="no-print">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              {estModeComparaison ? "Analyses comparatives suggérées" : "Graphiques recommandés automatiquement"}
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Visualisations optimisées avec calcul automatique des tendances, classements et dominances.
-            </p>
+          <div className="no-print flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                {estModeComparaison ? "Analyses comparatives suggérées" : "Graphiques recommandés automatiquement"}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {vueTableauDeBord
+                  ? "Vue d'ensemble : tous les graphiques d'un coup d'œil. Passez en vue détaillée pour lire leur interprétation."
+                  : "Chaque graphique avec son interprétation : tendance, écarts et pistes à creuser."}
+              </p>
+            </div>
+            <div role="group" aria-label="Affichage des graphiques" className="inline-flex shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
+              {([
+                [true, "Tableau de bord", LayoutGrid],
+                [false, "Détaillé", Rows3],
+              ] as const).map(([valeur, libelle, Icone]) => (
+                <button
+                  key={libelle}
+                  type="button"
+                  aria-pressed={vueTableauDeBord === valeur}
+                  onClick={() => changerVue(valeur)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    vueTableauDeBord === valeur ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  <Icone className="w-3.5 h-3.5" aria-hidden="true" />
+                  {libelle}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div
-            className={`grid gap-5 ${
+            className={`grid ${vueTableauDeBord ? "gap-4" : "gap-5"} ${
               graphiquesRecommandes.length === 1 ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"
             }`}
           >
             {graphiquesRecommandes.map((g, index) => {
               const estEpingle = estInclusPptx(g.id);
               const nbPoints = g.labels?.length || 0;
-              const prendPleinLargeur = graphiquesRecommandes.length === 1 || (nbPoints > 20 && !g.horizontal);
+              // Tableau de bord : grille régulière (un nombre impair laisse le premier graphique sur toute la largeur)
+              const prendPleinLargeur = vueTableauDeBord
+                ? graphiquesRecommandes.length % 2 === 1 && index === 0
+                : graphiquesRecommandes.length === 1 || (nbPoints > 20 && !g.horizontal);
+              const hauteur = vueTableauDeBord ? (g.horizontal ? Math.max(260, Math.min(360, nbPoints * 21)) : 260) : g.horizontal ? Math.max(280, nbPoints * 28) : 280;
 
               return (
                 <div
                   key={g.id}
                   data-carte-graphique
-                  className={`print-eviter-coupure bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm ${
+                  className={`print-eviter-coupure bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm min-w-0 ${vueTableauDeBord ? "p-4 space-y-3" : "p-5 space-y-4"} ${
                     prendPleinLargeur ? "lg:col-span-2" : ""
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2">
-                    <div className="flex items-center gap-2 truncate">
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  <div className="flex items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2">
+                    <div className="min-w-0 flex-1">
+                      {/* Titre en entier (deux lignes au plus) : c'est lui qui dit ce que montre le graphique */}
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-2 break-words" title={g.titre}>
                         {g.titre}
                       </h4>
-                      <span className="text-[10px] bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-2 py-0.5 rounded-full font-bold whitespace-nowrap">
-                        {estModeComparaison ? `Benchmark #${index + 1}` : `Recommandation #${index + 1}`}
-                      </span>
+                      {!vueTableauDeBord && (
+                        <span className="mt-1 inline-block text-[10px] bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-2 py-0.5 rounded-full font-bold whitespace-nowrap">
+                          {estModeComparaison ? `Benchmark #${index + 1}` : `Recommandation #${index + 1}`}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -1313,8 +1390,8 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                   <div className="w-full overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 pb-2">
                     <div
                       style={{
-                        minWidth: g.horizontal || g.type === "Anneau" ? "100%" : calculerLargeurConteneur(nbPoints),
-                        height: g.horizontal ? `${Math.max(280, nbPoints * 28)}px` : "280px",
+                        minWidth: vueTableauDeBord || g.horizontal || g.type === "Anneau" ? "100%" : calculerLargeurConteneur(nbPoints),
+                        height: `${hauteur}px`,
                       }}
                       className="relative"
                     >
@@ -1328,7 +1405,10 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                     </div>
                   </div>
 
-                  <ExplicationDetailleeGraphique graphique={g} nomFichier={nomFichier} />
+                  {/* En tableau de bord, l'interprétation est masquée à l'écran mais reste dans le rapport PDF */}
+                  <div className={vueTableauDeBord ? "hidden print:block" : ""}>
+                    <ExplicationDetailleeGraphique graphique={g} nomFichier={nomFichier} />
+                  </div>
                 </div>
               );
             })}
@@ -1608,7 +1688,7 @@ export default function GraphiqueGenerateur({ entetes, corps }: GraphiqueGenerat
                 <div
                   key={g.id}
                   data-carte-graphique
-                  className={`print-eviter-coupure bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm ${
+                  className={`print-eviter-coupure bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm min-w-0 ${vueTableauDeBord ? "p-4 space-y-3" : "p-5 space-y-4"} ${
                     prendPleinLargeur ? "lg:col-span-2" : ""
                   }`}
                 >

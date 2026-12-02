@@ -107,6 +107,15 @@ describe("analyse/graphique", () => {
     const s = recommanderGraphiques(e, c, { temporelles: [], mesurables: [], categorielles: ["Departement"] }, op, () => false);
     expect(s.map((x) => [x.type, x.agregation])).toEqual([["Anneau", "Nombre"]]);
   });
+  it("propose une courbe par catégorie quand il existe un axe de temps", () => {
+    const op = () => "somme" as const;
+    const e = ["Date", "Canal", "Client", "Montant"];
+    const c = Array.from({ length: 60 }, (_, i) => [`2025-${String((i % 12) + 1).padStart(2, "0")}-10`, ["Boutique", "Grossiste", "En ligne"][i % 3], `K${i}`, 1000 + i]);
+    const r = recommanderGraphiques(e, c, { temporelles: ["Date"], mesurables: ["Montant"], categorielles: ["Canal", "Client"] }, op, () => false);
+    const evol = r.find((x) => x.legende);
+    expect(evol).toMatchObject({ type: "Courbe", x: "Date", legende: "Canal", mesures: ["Montant"] });
+    expect(r.length).toBeLessThanOrEqual(4);
+  });
   it("ne compare côte à côte que des volumes du même ordre de grandeur", () => {
     const op = () => "somme" as const;
     const e = ["Canal", "Client", "Montant", "Quantite", "Marge"];

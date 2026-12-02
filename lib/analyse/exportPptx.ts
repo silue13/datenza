@@ -1,4 +1,5 @@
 import pptxgen from "pptxgenjs";
+import { PALETTE_SERIES } from "./themeGraphique";
 import { ETAPES_RAPPORT, titreEtape, type IdEtapeRapport } from "./etapes";
 import { trierChronologiquement } from "./dates";
 import { expliquerGraphique } from "./graphique";
@@ -152,16 +153,8 @@ const COULEURS = {
   bordureForte: "CBD5E1",
 };
 
-const PALETTE_CHARTS = [
-  COULEURS.bleuCobalt,
-  COULEURS.cyan,
-  "4F46E5",
-  COULEURS.ambre,
-  COULEURS.vert,
-  "DB2777",
-  COULEURS.fondCartouche,
-  "0D9488",
-];
+// Même palette que l'écran (lib/analyse/themeGraphique.ts), sans le « # » attendu par PowerPoint
+const PALETTE_CHARTS = PALETTE_SERIES.map((c) => c.slice(1).toUpperCase());
 
 function parserNombreLocal(val: unknown): number | null {
   if (val === null || val === undefined || val === "") return null;
@@ -1064,7 +1057,7 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
             {
               type: pptx.ChartType.line,
               data: [chartData[1]],
-              options: { chartColors: ["D97706"], lineSize: 2.5, lineDataSymbolSize: 6, ...(deuxAxes ? { secondaryValAxis: true, secondaryCatAxis: true } : {}) },
+              options: { chartColors: [PALETTE_CHARTS[1]], lineSize: 2, lineDataSymbolSize: 6, ...(deuxAxes ? { secondaryValAxis: true, secondaryCatAxis: true } : {}) },
             },
           ],
           {
@@ -1106,18 +1099,39 @@ export async function exporterRapportPowerPoint(donnees: DonneesExportPptx): Pro
           showLegend: multiSeries || estCirculaire,
           legendPos: "b",
           showTitle: false,
-          chartColors: PALETTE_CHARTS,
+          // Une seule série en barres ou en courbe : une seule couleur (sinon PowerPoint colore chaque barre différemment)
+          chartColors: estCirculaire || multiSeries ? PALETTE_CHARTS : [PALETTE_CHARTS[0]],
           // Étiquettes seulement si elles restent lisibles ; les décimales sont gardées pour les petites valeurs
           showValue: !estCirculaire && nbEtiquettes <= 15,
           showPercent: estCirculaire,
-          dataLabelFormatCode: estCirculaire ? "0.0%" : aDecimales && maxAbs < 1000 ? "#,##0.0#" : "#,##0",
-          valAxisLabelFormatCode: aDecimales && maxAbs < 10 ? "#,##0.0#" : "#,##0",
-          catAxisLabelFontSize: chartLabels.length > 15 ? 8 : 10,
+          dataLabelFormatCode: estCirculaire ? "0.0%" : maxAbs >= 1e6 ? '#,##0.0,," M"' : maxAbs >= 1e4 ? '#,##0.0," k"' : aDecimales && maxAbs < 1000 ? "#,##0.0#" : "#,##0",
+          // Axe des valeurs compact (« 40 M », « 250 k ») comme à l'écran
+          valAxisLabelFormatCode: maxAbs >= 1e6 ? '#,##0,," M"' : maxAbs >= 1e4 ? '#,##0," k"' : aDecimales && maxAbs < 10 ? "#,##0.0#" : "#,##0",
+          catAxisLabelFontSize: 10,
           valAxisLabelFontSize: 10,
           legendFontSize: 10,
           dataLabelFontSize: 9,
+          catAxisLabelColor: "5B6472",
+          valAxisLabelColor: "5B6472",
+          dataLabelColor: estCirculaire ? "FFFFFF" : "1E293B",
+          // Grille fine et discrète, pas de grille verticale ni de trait d'axe des valeurs
+          valGridLine: { color: "E7EAF0", size: 0.75 },
+          catGridLine: { style: "none" },
+          valAxisLineShow: false,
+          catAxisLineShow: !graphique.horizontal,
           ...(typePptx === pptx.ChartType.bar && !graphique.horizontal && libellesLongs ? { catAxisLabelRotate: 45 } : {}),
-          ...(estLigne && chartLabels.length > 12 ? { catAxisLabelRotate: 45, lineDataSymbolSize: 4 } : {}),
+          // Courbes et aires : dates à plat, une sur n, ligne de 2 pt, aire transparente
+          ...(estLigne
+            ? {
+                lineSize: 2,
+                lineDataSymbol: chartLabels.length > 24 ? "none" : "circle",
+                lineDataSymbolSize: 5,
+                catAxisLabelFrequency: chartLabels.length > 12 ? Math.ceil(chartLabels.length / 8) : 1,
+                ...(estAire ? { chartColorsOpacity: 30 } : {}),
+              }
+            : {}),
+          ...(typePptx === pptx.ChartType.bar ? { barGapWidthPct: graphique.horizontal ? 60 : 80 } : {}),
+          ...(typePptx === pptx.ChartType.doughnut ? { holeSize: 62 } : {}),
           ...(typePptx === pptx.ChartType.bar
             ? {
                 barDir: graphique.horizontal ? "bar" : "col",
