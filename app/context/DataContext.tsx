@@ -27,6 +27,13 @@ import { enArrierePlan } from "../../lib/travail/arrierePlan";
 import { appliquerModele, type DiagnosticRelation, type Relation, type TableReference } from "../../lib/analyse/modele";
 import type { DefinitionMesure } from "../../lib/analyse/formules";
 
+/** Nouvelle valeur d'une cellule de la table principale. */
+export interface ModificationCellule {
+  ligne: number;
+  colonne: number;
+  valeur: Cellule;
+}
+
 interface ModeleSession {
   tables: TableReference[];
   relations: Relation[];
@@ -159,6 +166,11 @@ interface DataContextType {
   /** Charge un autre fichier en rejouant une recette (par défaut, les étapes actuelles). */
   rejouerSurFichier: (nom: string, entetes: string[], corps: Cellule[][], recette?: Recette) => RapportRecette;
   nettoyerDonnees: (corrections: CorrectionSaisie[]) => void;
+  /**
+   * Remplace des cellules de la table principale (ligne = rang dans tablePrincipale.corps), puis rejoue colonnes reliées,
+   * colonnes calculées et filtres. L'analyse et le rapport sont recalculés à l'affichage.
+   */
+  modifierCellules: (modifications: ModificationCellule[]) => void;
   supprimerDonnees: () => void;
   restaurationTerminee: boolean;
   /** Vrai dès qu'un fichier est chargé, même si les filtres actifs ne laissent aucune ligne. */
@@ -515,6 +527,21 @@ export function DataProvider({ children, etatInitial, lectureSeule = false }: Da
     regenererDonnees(sources.entetes, corpsPropre, definitionsCalculs, filtresActifs);
   }
 
+  function modifierCellules(modifications: ModificationCellule[]) {
+    if (lectureSeule || !modifications.length) return;
+    const corpsModifie = sources.corps.slice();
+    for (const { ligne, colonne, valeur } of modifications) {
+      if (!corpsModifie[ligne] || colonne < 0 || colonne >= sources.entetes.length) continue;
+      if (corpsModifie[ligne] === sources.corps[ligne]) corpsModifie[ligne] = sources.corps[ligne].slice();
+      corpsModifie[ligne][colonne] = valeur;
+    }
+    setSources({ entetes: sources.entetes, corps: corpsModifie });
+    regenererDonnees(sources.entetes, corpsModifie, definitionsCalculs, filtresActifs);
+    // L'analyse et le rapport décrivaient les anciennes valeurs : ils sont recalculés à l'affichage
+    setResultat(null);
+    setRapport([]);
+  }
+
   function appliquerEtat(etat: EtatPersiste) {
     const modele: ModeleSession = { tables: etat.tablesReference ?? [], relations: etat.relations ?? [] };
     setNomFichier(etat.nomFichier);
@@ -781,6 +808,7 @@ export function DataProvider({ children, etatInitial, lectureSeule = false }: Da
         appliquerRecette,
         rejouerSurFichier,
         nettoyerDonnees,
+        modifierCellules,
         supprimerDonnees,
         restaurationTerminee,
         aDesDonnees: sources.corps.length > 0,

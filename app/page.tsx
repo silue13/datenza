@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import { lireFichier, EXTENSIONS_ACCEPTEES } from "../lib/import/importer";
 import { enArrierePlan } from "../lib/travail/arrierePlan";
 import { useData } from "./context/DataContext";
@@ -13,6 +13,7 @@ import BoutonInstallerApp from "./components/BoutonInstallerApp";
 import GuideUtilisation from "./components/GuideUtilisation";
 import BandeauSource from "./components/BandeauSource";
 import TitreEtape from "./components/TitreEtape";
+import CompleterValeurs, { compterCellulesVides } from "./components/CompleterValeurs";
 import { analyserAdresse, type SourceDistante } from "../lib/import/source";
 import { telechargerSource } from "../lib/import/telechargement";
 import {
@@ -28,7 +29,25 @@ import {
   Link2,
   Radio,
   ChevronDown,
+  PenLine,
 } from "lucide-react";
+
+// Mode « compléter les valeurs manquantes » : ouvert par l'adresse /#valeurs-manquantes (bouton « Remplir » de l'analyse)
+const ANCRE_COMPLETER = "valeurs-manquantes";
+const EVENEMENT_ANCRE = "datenza-ancre";
+function abonnerAncre(rappel: () => void) {
+  window.addEventListener("hashchange", rappel);
+  window.addEventListener(EVENEMENT_ANCRE, rappel);
+  return () => {
+    window.removeEventListener("hashchange", rappel);
+    window.removeEventListener(EVENEMENT_ANCRE, rappel);
+  };
+}
+const lireModeCompleter = () => window.location.hash === `#${ANCRE_COMPLETER}`;
+function definirModeCompleter(actif: boolean) {
+  window.history.replaceState(null, "", actif ? `#${ANCRE_COMPLETER}` : window.location.pathname + window.location.search);
+  window.dispatchEvent(new Event(EVENEMENT_ANCRE));
+}
 
 interface FichierImporte {
   id: string;
@@ -53,7 +72,14 @@ export default function HomePage() {
     setResultat,
     source: sourceActive,
     enregistrerMaintenant,
+    tablePrincipale,
   } = useData();
+
+  const modeCompleter = useSyncExternalStore(abonnerAncre, lireModeCompleter, () => false);
+  const nbCellulesVides = useMemo(
+    () => compterCellulesVides(tablePrincipale.corps, tablePrincipale.entetes.length),
+    [tablePrincipale]
+  );
 
   const [pageIndex, setPageIndex] = useState<number>(0);
   const [erreurImport, setErreurImport] = useState<string>("");
@@ -240,6 +266,11 @@ export default function HomePage() {
   }
 
   const aDesDonnees = entetes.length > 0;
+
+  // Arrivée depuis « Remplir » : amène la zone de saisie à l'écran une fois les données restaurées
+  useEffect(() => {
+    if (modeCompleter && aDesDonnees) document.getElementById(ANCRE_COMPLETER)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [modeCompleter, aDesDonnees]);
   // Fichiers de la session ; après un rechargement de page, seul le fichier analysé est connu (gardé dans le navigateur)
   const listeFichiers: FichierImporte[] = fichiers.length
     ? fichiers
@@ -510,11 +541,30 @@ export default function HomePage() {
       {/* ÉTAPES 2 ET 3 : côte à côte sur ordinateur, pour que le bouton « Lancer l'analyse » reste en vue */}
       {aDesDonnees && (
       <div className="grid gap-4 lg:grid-cols-5 items-start">
-        <section aria-labelledby="titre-verifier" className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3 shadow-sm min-w-0">
+        <section id={ANCRE_COMPLETER} aria-labelledby="titre-verifier" className="scroll-mt-4 lg:col-span-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3 shadow-sm min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-            <TitreEtape id="titre-verifier" numero={2} titre="Vérifier les données" detail={`${corps.length.toLocaleString("fr-FR")} lignes et ${entetes.length} colonnes, ${lignesParPage} lignes par page`} />
+            <TitreEtape
+              id="titre-verifier"
+              numero={2}
+              titre="Vérifier les données"
+              detail={
+                modeCompleter
+                  ? `${tablePrincipale.corps.length.toLocaleString("fr-FR")} lignes et ${tablePrincipale.entetes.length} colonnes`
+                  : `${corps.length.toLocaleString("fr-FR")} lignes et ${entetes.length} colonnes, ${lignesParPage} lignes par page`
+              }
+            />
+            {!modeCompleter && nbCellulesVides > 0 && (
+              <button
+                type="button"
+                onClick={() => definirModeCompleter(true)}
+                className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition cursor-pointer"
+              >
+                <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
+                Remplir les {nbCellulesVides.toLocaleString("fr-FR")} cellule{nbCellulesVides > 1 ? "s" : ""} vide{nbCellulesVides > 1 ? "s" : ""}
+              </button>
+            )}
             {/* Bascule Mobile Tableau / Fiches */}
-            <div className="sm:hidden flex items-center self-start bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl text-[11px] font-bold">
+            <div className={`${modeCompleter ? "hidden" : "flex sm:hidden"} items-center self-start bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl text-[11px] font-bold`}>
               <button
                 type="button"
                 onClick={() => setModeVue("tableau")}
@@ -542,6 +592,10 @@ export default function HomePage() {
             </div>
           </div>
 
+          {modeCompleter ? (
+            <CompleterValeurs onFermer={() => definirModeCompleter(false)} />
+          ) : (
+          <>
           {/* VUE MOBILE ALTERNATIVE : FICHES SANS SCROLL LATÉRAL */}
           {modeVue === "fiches" ? (
             <div className="sm:hidden space-y-2.5">
@@ -648,6 +702,8 @@ export default function HomePage() {
               Suivant ›
             </button>
           </div>
+          </>
+          )}
         </section>
 
         {/* ÉTAPE 3 : CHOISIR LES COLONNES ET LANCER */}

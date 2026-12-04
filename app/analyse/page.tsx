@@ -54,6 +54,7 @@ import {
   RefreshCw,
   FlaskConical,
   Download,
+  PenLine,
 } from "lucide-react";
 import { appelerIAEnFlux } from "../../lib/ia/appelIA";
 
@@ -1075,6 +1076,18 @@ Ne mets ni introduction ni conclusion.`;
                 valeur={`${tauxCompletude.toLocaleString("fr-FR")} %`}
                 detail={detailCompletude}
                 ton={tauxCompletude >= 100 ? "bon" : "alerte"}
+                action={
+                  tauxCompletude < 100 ? (
+                    <Link
+                      href="/#valeurs-manquantes"
+                      title="Compléter les cellules vides sur l'accueil, sans parcourir les pages"
+                      className="print:hidden inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition"
+                    >
+                      <PenLine className="w-3 h-3" aria-hidden="true" />
+                      Remplir
+                    </Link>
+                  ) : undefined
+                }
               />
               {estBenchmarkActif && <Indicateur libelle="Fichiers comparés" valeur={String(sourcesFichiers.length)} detail={`référence : ${nettoyerNomAffichage(refSource)}`} />}
             </div>
@@ -1756,11 +1769,27 @@ function lireEtape(): string {
 }
 
 /** Une case de la bande d'état du fichier : libellé, valeur, précision. */
-function Indicateur({ libelle, valeur, detail, ton }: { libelle: string; valeur: string; detail: string; ton?: "bon" | "alerte" }) {
+function Indicateur({
+  libelle,
+  valeur,
+  detail,
+  ton,
+  action,
+}: {
+  libelle: string;
+  valeur: string;
+  detail: string;
+  ton?: "bon" | "alerte";
+  /** Petit bouton à droite du chiffre (ex. « Remplir » quand des cellules sont vides). */
+  action?: ReactNode;
+}) {
   return (
     <div className="px-4 py-3 sm:px-5 sm:py-4 min-w-0">
       <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{libelle}</p>
-      <p className="text-xl sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white leading-tight">{valeur}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xl sm:text-2xl font-bold tabular-nums text-slate-900 dark:text-white leading-tight">{valeur}</p>
+        {action}
+      </div>
       <p
         className={`text-[11px] truncate ${
           ton === "bon" ? "text-emerald-700 dark:text-emerald-400" : ton === "alerte" ? "text-amber-700 dark:text-amber-400" : "text-slate-500 dark:text-slate-400"
