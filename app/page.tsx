@@ -317,7 +317,7 @@ export default function HomePage() {
   const totalPages = Math.max(1, Math.ceil(corps.length / lignesParPage));
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
+    <div className="conteneur-page mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
       {/* EN-TÊTE : ce qu'on fait ici, en une phrase */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1 min-w-0">

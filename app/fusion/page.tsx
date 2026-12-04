@@ -483,7 +483,7 @@ export default function FusionComparaisonPage() {
   );
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
+    <div className="conteneur-page mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
       {/* EN-TÊTE */}
       <div className="space-y-1 min-w-0">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Fusion et comparaison</h1>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAppareil } from "../hooks/useAppareil";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -34,6 +34,14 @@ const navigation: { name: string; court?: string; href: string; icon: typeof Hom
 export default function Sidebar() {
   const pathname = usePathname();
   const [estReduit, setEstReduit] = useState<boolean>(false);
+
+  // Signale l'état de la barre aux pages, qui s'élargissent quand elle est repliée
+  useEffect(() => {
+    const racine = document.documentElement;
+    if (estReduit) racine.dataset.barre = "reduite";
+    else delete racine.dataset.barre;
+  }, [estReduit]);
+
   // Détection automatique de l'appareil (Windows ou Android)
   const { systeme } = useAppareil();
   const os: "windows" | "android" = systeme === "android" ? "android" : "windows";

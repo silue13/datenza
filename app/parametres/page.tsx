@@ -112,7 +112,7 @@ export default function ParametresPage() {
   const plateformes = [...PLATEFORMES].sort((a, b) => Number(b.id === plateforme) - Number(a.id === plateforme));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 sm:space-y-6 pb-16 font-sans">
+    <div className="mx-auto conteneur-page space-y-5 sm:space-y-6 pb-16 font-sans">
       <div className="space-y-1">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Paramètres</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">Affichage, assistant IA, installation de l&apos;application et données gardées sur cet appareil.</p>

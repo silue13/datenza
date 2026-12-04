@@ -244,7 +244,7 @@ export default function ProjetsPage() {
 
   if (!configure || sessionEnCours || !utilisateur) {
     return (
-      <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
+      <div className="conteneur-page mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
         {entete}
         <div className={`${CARTE} px-6 py-10 sm:py-14 text-center space-y-4`}>
           <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
@@ -271,7 +271,7 @@ export default function ProjetsPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
+    <div className="conteneur-page mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
       {entete}
 
       {retour && (

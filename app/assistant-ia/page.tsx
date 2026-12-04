@@ -548,7 +548,7 @@ Le fichier de référence étalon est : « ${refSource} ».
 
   if (corps.length === 0) {
     return (
-      <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
+      <div className="conteneur-page mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
         <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Assistant IA</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">Posez vos questions sur vos données, en français : classements, écarts, tendances, tableaux croisés.</p>
@@ -577,7 +577,7 @@ Le fichier de référence étalon est : « ${refSource} ».
   const nomMoteur = (id?: string) => dispo.find((f) => f.id === id)?.nom ?? id;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
+    <div className="conteneur-page mx-auto space-y-5 sm:space-y-6 pb-16 font-sans">
       {/* EN-TÊTE */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1 min-w-0">

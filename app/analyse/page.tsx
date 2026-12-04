@@ -977,7 +977,7 @@ Ne mets ni introduction ni conclusion.`;
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 pb-16 text-slate-800 dark:text-slate-100 font-sans">
+    <div className="conteneur-page mx-auto space-y-5 pb-16 text-slate-800 dark:text-slate-100 font-sans">
       {/* EN-TÊTE DU PDF (l'en-tête de l'écran n'est pas imprimé) */}
       <div className="print-only mb-4 pb-3 border-b-2 border-slate-900">
         <div className="flex justify-between items-end">

@@ -244,7 +244,7 @@ export default function ComptePage() {
       <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">{texte}</p>
     </div>
   );
-  const CONTENEUR = "max-w-6xl mx-auto space-y-5 sm:space-y-6 pb-16 font-sans";
+  const CONTENEUR = "conteneur-page mx-auto space-y-5 sm:space-y-6 pb-16 font-sans";
 
   if (!configure) {
     return (

@@ -521,3 +521,17 @@ html {
     color: #475569 !important;
   }
 }
+/* ============================================================
+   Largeur des pages : suit la barre latérale
+   Repliée, la barre libère 11rem (16rem → 5rem) : les pages les reprennent.
+   ============================================================ */
+.conteneur-page {
+  max-width: 72rem;
+  transition: max-width 0.3s ease-in-out;
+}
+
+@media (min-width: 768px) {
+  html[data-barre="reduite"] .conteneur-page {
+    max-width: 83rem;
+  }
+}
